@@ -1623,17 +1623,21 @@ describe("sidebar project strip", () => {
 
     const strip = screen.getByTestId("sidebar-project-strip");
     await expect.element(strip).toBeVisible();
-    await expect.element(screen.getByTestId("sidebar-project-strip-divider")).toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId("sidebar-project-grid"))
+      .toHaveAttribute("data-columns", "4");
     await expect
       .element(screen.getByTestId("sidebar-project-strip-overflow"))
       .toHaveTextContent("+1");
-    await expect
-      .element(screen.getByTestId("sidebar-project-strip-all"))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.container.querySelector('[data-testid="sidebar-project-strip-filter-bar"]'),
+    ).toBeNull();
 
     const alphaBtn = screen.getByRole("button", { name: "alpha, needs you" });
     const betaBtn = screen.getByRole("button", { name: "beta", exact: true });
     await expect.element(alphaBtn).toBeVisible();
+    await expect.element(alphaBtn).toHaveAttribute("data-pinned", "true");
+    await expect.element(betaBtn).toHaveAttribute("data-pinned", "false");
     expect(
       alphaBtn
         .element()
@@ -1643,29 +1647,41 @@ describe("sidebar project strip", () => {
 
     await userEvent.click(alphaBtn);
     await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
-    await expect.element(alphaBtn.getByText("alpha", { exact: true })).toBeVisible();
+    await expect
+      .element(
+        screen.getByTestId("sidebar-project-strip-filter-bar").getByText("alpha", { exact: true }),
+      )
+      .toBeVisible();
     await expect.element(screen.getByText("Alpha thread").first()).toBeVisible();
     await expect.element(screen.getByText("Beta thread")).not.toBeInTheDocument();
 
     await userEvent.click(betaBtn, { modifiers: ["Shift"] });
     await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
     await expect.element(betaBtn).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(
+        screen
+          .getByTestId("sidebar-project-strip-filter-bar")
+          .getByText("2 projects", { exact: true }),
+      )
+      .toBeVisible();
     await expect.element(screen.getByText("Beta thread").first()).toBeVisible();
     await expect.element(screen.getByText("Gamma thread")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId("sidebar-project-strip-all"));
-    await expect
-      .element(screen.getByTestId("sidebar-project-strip-all"))
-      .toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.container.querySelector('[data-testid="sidebar-project-strip-filter-bar"]'),
+    ).toBeNull();
     await expect.element(screen.getByText("Gamma thread").first()).toBeVisible();
 
     // Clicking the sole selected project toggles back to All.
     await userEvent.click(betaBtn);
     await expect.element(betaBtn).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(betaBtn);
-    await expect
-      .element(screen.getByTestId("sidebar-project-strip-all"))
-      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(betaBtn).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.container.querySelector('[data-testid="sidebar-project-strip-filter-bar"]'),
+    ).toBeNull();
 
     await userEvent.click(screen.getByTestId("sidebar-project-strip-overflow"));
     await expect.element(page.getByPlaceholder("Search projects...")).toBeVisible();

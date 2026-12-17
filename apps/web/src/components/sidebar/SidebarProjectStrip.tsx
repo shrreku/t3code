@@ -3,6 +3,7 @@ import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-groupi
 import type { ProjectFolderDot } from "@t3tools/client-runtime/state/thread-list";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react";
+import { XIcon } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -14,7 +15,6 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   buildSidebarProjectStrip,
@@ -25,7 +25,7 @@ const STRIP_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   attention: "bg-warning",
   failed: "bg-error",
   unread: "bg-success",
-  working: "bg-info",
+  working: "bg-info animate-pulse motion-reduce:animate-none",
 };
 
 const STRIP_DOT_STATUS_LABEL = {
@@ -58,10 +58,12 @@ export interface SidebarProjectStripProps {
   readonly onOpenAllProjects: () => void;
 }
 
-function handleToolbarKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+function handleGridKeyDown(event: ReactKeyboardEvent<HTMLElement>, columns: number) {
   if (
     event.key !== "ArrowLeft" &&
     event.key !== "ArrowRight" &&
+    event.key !== "ArrowUp" &&
+    event.key !== "ArrowDown" &&
     event.key !== "Home" &&
     event.key !== "End"
   ) {
@@ -79,16 +81,21 @@ function handleToolbarKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
   if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % buttons.length;
   else if (event.key === "ArrowLeft")
     nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
-  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "ArrowDown") {
+    const candidate = currentIndex + columns;
+    nextIndex = candidate < buttons.length ? candidate : currentIndex;
+  } else if (event.key === "ArrowUp") {
+    const candidate = currentIndex - columns;
+    nextIndex = candidate >= 0 ? candidate : currentIndex;
+  } else if (event.key === "Home") nextIndex = 0;
   else if (event.key === "End") nextIndex = buttons.length - 1;
 
   event.preventDefault();
   buttons[nextIndex]?.focus();
 }
 
-function StripProjectButton(props: {
+function ArcProjectTile(props: {
   readonly item: SidebarProjectStripItem;
-  readonly showExpandedLabel: boolean;
   readonly onClick: (event: ReactMouseEvent<HTMLButtonElement>, projectKey: string) => void;
   readonly onContextMenu: (
     group: SidebarProjectSnapshot,
@@ -98,15 +105,16 @@ function StripProjectButton(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { item, showExpandedLabel } = props;
-  const { group, isSelected, dot, activeThreadCount } = item;
+  const { item } = props;
+  const { group, isSelected, isPinned, dot, activeThreadCount } = item;
 
   const statusText = dot ? m(STRIP_DOT_STATUS_LABEL[dot]) : null;
   const countText =
     activeThreadCount > 0
       ? gt`${plural({ count: activeThreadCount }, { one: part`${{ count: activeThreadCount }} active thread`, other: part`${{ count: activeThreadCount }} active threads` })}`
       : null;
-  const subtitle = [statusText, countText].filter(Boolean).join(" · ");
+  const pinnedText = isPinned ? gt`Pinned` : null;
+  const subtitle = [pinnedText, statusText, countText].filter(Boolean).join(" · ");
 
   return (
     <SharedTooltipTrigger
@@ -124,6 +132,7 @@ function StripProjectButton(props: {
           type="button"
           data-testid="sidebar-project-strip-item"
           data-project-key={group.projectKey}
+          data-pinned={isPinned ? "true" : "false"}
           aria-pressed={isSelected}
           aria-label={dot ? `${group.displayName}${m(STRIP_DOT_SR_LABEL[dot])}` : group.displayName}
           onClick={(event) => props.onClick(event, group.projectKey)}
@@ -136,50 +145,41 @@ function StripProjectButton(props: {
             );
           }}
           className={cn(
-            "relative flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md outline-none select-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            showExpandedLabel ? "max-w-36 px-2" : "w-7 px-1",
+            "relative flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border outline-none select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-95 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             isSelected
-              ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-sidebar-border/80"
-              : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+              ? "border-sidebar-foreground/25 bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-foreground/10"
+              : isPinned
+                ? "border-sidebar-border/50 bg-sidebar-control-surface/85 text-sidebar-foreground shadow-2xs hover:border-sidebar-border/80 hover:bg-sidebar-row-hover"
+                : "border-dashed border-sidebar-border/55 bg-sidebar-control-surface/35 text-sidebar-muted-foreground hover:border-solid hover:border-sidebar-border/80 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
           )}
         />
       }
     >
-      <span className="relative flex shrink-0">
-        <ProjectFavicon
-          project={group}
-          fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
-          className="size-4 shrink-0"
-          defer
-        />
-        {dot ? (
-          <span
-            aria-hidden
-            data-testid="sidebar-project-strip-dot"
-            data-dot-kind={dot}
-            className={cn(
-              "pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-sidebar",
-              STRIP_DOT_CLASS_NAME[dot],
-            )}
-          />
-        ) : null}
-      </span>
-      {showExpandedLabel ? (
+      <ProjectFavicon
+        project={group}
+        fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
+        className="size-5 shrink-0"
+        defer
+      />
+      {dot ? (
         <span
-          className="min-w-0 truncate text-xs font-medium"
-          dir={textDirection(group.displayName)}
-        >
-          {group.displayName}
-        </span>
+          aria-hidden
+          data-testid="sidebar-project-strip-dot"
+          data-dot-kind={dot}
+          className={cn(
+            "pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-sidebar-control-surface",
+            STRIP_DOT_CLASS_NAME[dot],
+          )}
+        />
       ) : null}
     </SharedTooltipTrigger>
   );
 }
 
 /**
- * Always-visible horizontal strip for one-click project filtering in the sidebar header.
- * Keeps pinned projects in stable slots on the left and auto-surfaces active or attention
- * projects beside them, while reusing the existing sidebar project scope state.
+ * Arc-style favorites mini-grid for one-click project filtering in the sidebar header.
+ * Keeps pinned projects in stable solid tiles first, auto-surfaces active or attention
+ * projects in subtle dashed tiles beside them, and preserves exact slot positions on click.
  */
 export function SidebarProjectStrip({
   scopeGroups,
@@ -204,13 +204,17 @@ export function SidebarProjectStrip({
     localLastVisitedAtById,
   });
 
-  if (model.pinnedItems.length === 0 && model.activeItems.length === 0) {
+  const visibleItems = [...model.pinnedItems, ...model.activeItems];
+  if (visibleItems.length === 0) {
     return null;
   }
 
-  const allSelected = projectScopeKeys.length === 0;
   const singleSelectedKey = projectScopeKeys.length === 1 ? projectScopeKeys[0] : null;
-  const showDivider = model.pinnedItems.length > 0 && model.activeItems.length > 0;
+  const selectedGroups = scopeGroups.filter((group) => projectScopeKeys.includes(group.projectKey));
+  const totalCells = visibleItems.length + (model.hiddenCount > 0 ? 1 : 0);
+  const columns = totalCells <= 2 ? 2 : totalCells === 3 ? 3 : 4;
+  const gridColsClassName =
+    columns === 2 ? "grid-cols-2" : columns === 3 ? "grid-cols-3" : "grid-cols-4";
 
   const handleProjectClick = (event: ReactMouseEvent<HTMLButtonElement>, projectKey: string) => {
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
@@ -225,106 +229,82 @@ export function SidebarProjectStrip({
   };
 
   return (
-    <div
-      role="toolbar"
-      aria-label={gt`Project filter strip`}
-      data-testid="sidebar-project-strip"
-      onKeyDown={handleToolbarKeyDown}
-      className="mt-1.5 flex items-center gap-1"
-    >
-      <SharedTooltipTrigger
-        label={gt`Show threads from all projects`}
-        render={
+    <div data-testid="sidebar-project-strip" className="mt-2 flex flex-col gap-1.5">
+      <div
+        role="toolbar"
+        aria-label={gt`Project quick-switch grid`}
+        data-testid="sidebar-project-grid"
+        data-columns={columns}
+        onKeyDown={(event) => handleGridKeyDown(event, columns)}
+        className={cn("grid max-h-36 gap-1.5 overflow-y-auto", gridColsClassName)}
+      >
+        {visibleItems.map((item) => (
+          <ArcProjectTile
+            key={item.group.projectKey}
+            item={item}
+            onClick={handleProjectClick}
+            onContextMenu={onProjectContextMenu}
+          />
+        ))}
+
+        {model.hiddenCount > 0 ? (
+          <SharedTooltipTrigger
+            label={
+              <T>
+                Show all <Var>{scopeGroups.length}</Var> projects
+              </T>
+            }
+            render={
+              <button
+                type="button"
+                data-testid="sidebar-project-strip-overflow"
+                aria-label={gt`${plural({ count: model.hiddenCount }, { one: part`${{ count: model.hiddenCount }} more project`, other: part`${{ count: model.hiddenCount }} more projects` })}`}
+                onClick={onOpenAllProjects}
+                className="relative flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border border-dashed border-sidebar-border/55 bg-transparent text-xs font-medium tabular-nums text-sidebar-muted-foreground outline-none select-none transition-colors hover:border-solid hover:border-sidebar-border/80 hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:scale-95 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              />
+            }
+          >
+            +{model.hiddenCount}
+            {model.overflowDot ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-sidebar",
+                  STRIP_DOT_CLASS_NAME[model.overflowDot],
+                )}
+              />
+            ) : null}
+          </SharedTooltipTrigger>
+        ) : null}
+      </div>
+
+      {selectedGroups.length > 0 ? (
+        <div
+          data-testid="sidebar-project-strip-filter-bar"
+          className="flex items-center justify-between gap-2 rounded-lg bg-sidebar-control-surface/60 px-2 py-1 text-xs text-sidebar-muted-foreground"
+        >
+          <span
+            className="min-w-0 truncate font-medium text-sidebar-foreground"
+            dir={
+              selectedGroups.length === 1 && selectedGroups[0]
+                ? textDirection(selectedGroups[0].displayName)
+                : undefined
+            }
+          >
+            {selectedGroups.length === 1 && selectedGroups[0]
+              ? selectedGroups[0].displayName
+              : gt`${plural({ count: selectedGroups.length }, { one: part`${{ count: selectedGroups.length }} project`, other: part`${{ count: selectedGroups.length }} projects` })}`}
+          </span>
           <button
             type="button"
             data-testid="sidebar-project-strip-all"
-            aria-pressed={allSelected}
             onClick={() => onSetProjectScopeKeys([])}
-            className={cn(
-              "flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium outline-none select-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              allSelected
-                ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-sidebar-border/80"
-                : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-            )}
-          />
-        }
-      >
-        <T context="sidebar project strip all filter">All</T>
-      </SharedTooltipTrigger>
-
-      <ScrollArea
-        scrollFade
-        scrollFadePadding={false}
-        hideScrollbars
-        chainVerticalScroll
-        focusRing={false}
-        className="h-7 min-w-0 flex-1"
-        onWheel={(event) => {
-          const viewport = event.currentTarget.querySelector<HTMLElement>(
-            '[data-slot="scroll-area-viewport"]',
-          );
-          if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return;
-          if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-          viewport.scrollLeft += event.deltaY;
-        }}
-      >
-        <div className="flex w-max items-center gap-1">
-          {model.pinnedItems.map((item) => (
-            <StripProjectButton
-              key={item.group.projectKey}
-              item={item}
-              showExpandedLabel={singleSelectedKey === item.group.projectKey}
-              onClick={handleProjectClick}
-              onContextMenu={onProjectContextMenu}
-            />
-          ))}
-          {showDivider ? (
-            <span
-              aria-hidden
-              data-testid="sidebar-project-strip-divider"
-              className="mx-0.5 h-3.5 w-px shrink-0 bg-sidebar-border/80"
-            />
-          ) : null}
-          {model.activeItems.map((item) => (
-            <StripProjectButton
-              key={item.group.projectKey}
-              item={item}
-              showExpandedLabel={singleSelectedKey === item.group.projectKey}
-              onClick={handleProjectClick}
-              onContextMenu={onProjectContextMenu}
-            />
-          ))}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <XIcon aria-hidden className="size-3" />
+            <T context="sidebar project strip all filter">All</T>
+          </button>
         </div>
-      </ScrollArea>
-
-      {model.hiddenCount > 0 ? (
-        <SharedTooltipTrigger
-          label={
-            <T>
-              Show all <Var>{scopeGroups.length}</Var> projects
-            </T>
-          }
-          render={
-            <button
-              type="button"
-              data-testid="sidebar-project-strip-overflow"
-              aria-label={gt`${plural({ count: model.hiddenCount }, { one: part`${{ count: model.hiddenCount }} more project`, other: part`${{ count: model.hiddenCount }} more projects` })}`}
-              onClick={onOpenAllProjects}
-              className="relative flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-2xs font-medium tabular-nums text-sidebar-muted-foreground outline-none select-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            />
-          }
-        >
-          +{model.hiddenCount}
-          {model.overflowDot ? (
-            <span
-              aria-hidden
-              className={cn(
-                "pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full ring-2 ring-sidebar",
-                STRIP_DOT_CLASS_NAME[model.overflowDot],
-              )}
-            />
-          ) : null}
-        </SharedTooltipTrigger>
       ) : null}
     </div>
   );
