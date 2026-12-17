@@ -271,6 +271,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+import { SidebarProjectStrip } from "./sidebar/SidebarProjectStrip";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1091,6 +1092,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const projectStripEnabled = useClientSettings((settings) => settings.sidebarProjectStripEnabled);
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
@@ -1127,6 +1129,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
+  const projectScopeTriggerRef = useRef<HTMLButtonElement>(null);
   const clearSearchHistoryRef = useRef<HTMLButtonElement>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
@@ -1189,6 +1192,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const openAddProjectCommandPalette = useStableCallback(() => {
     if (isMobile) setOpenMobile(false);
     openCommandPalette({ open: "add-project" });
+  });
+  const openProjectScopeMenu = useStableCallback(() => {
+    projectScopeTriggerRef.current?.click();
   });
   const routeThreadRef = resolveActiveThreadRouteRef(
     routeTarget,
@@ -3730,6 +3736,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onToggleProjectScopeKey={toggleProjectScopeKey}
                   onOpenProjectSettings={openProjectSettings}
                   onOpenAddProject={openAddProjectCommandPalette}
+                  triggerRef={projectScopeTriggerRef}
                 />
               }
               onNewThread={handleNewThreadClick}
@@ -3753,6 +3760,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {projectStripEnabled && showThreadList && scopeGroups.length > 1 ? (
+              <SidebarProjectStrip
+                scopeGroups={scopeGroups}
+                projectScopeKeys={projectScopeKeys}
+                threads={listedThreads}
+                delegatedUnderParent={delegatedUnderParent}
+                snoozeNow={snoozeNow}
+                onSetProjectScopeKeys={setProjectScopeKeys}
+                onToggleProjectScopeKey={toggleProjectScopeKey}
+                onProjectContextMenu={handleProjectFolderContextMenu}
+                onOpenAllProjects={openProjectScopeMenu}
+              />
+            ) : null}
           </SidebarGroup>
         }
       >

@@ -437,7 +437,7 @@ describe("sidebar render isolation", () => {
     // Search stays isolated from thread rows, commits via Enter, and deep reopen skips row 0..5.
     const beforeSearch = rowRenders();
     await userEvent.type(searchInput, "project-095");
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "project-095" })).toBeVisible();
     expect(rowRenders() - beforeSearch, "searching projects re-rendered thread rows").toBe(0);
     await userEvent.keyboard("{Enter}");
     await expect.element(searchInput).not.toBeInTheDocument();
@@ -448,14 +448,14 @@ describe("sidebar render isolation", () => {
     vi.mocked(projectFaviconUrlAtom).mockClear();
     await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
     const reopenedSearch = page.getByPlaceholder("Search projects...");
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "project-095" })).toBeVisible();
     await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
     expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
 
     await userEvent.type(reopenedSearch, "project-001");
     await expect.element(page.getByText("project-001")).toBeVisible();
     await userEvent.clear(reopenedSearch);
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect.element(page.getByRole("option", { name: "project-095" })).toBeVisible();
 
     await userEvent.keyboard("{ArrowDown}{Shift>}{Enter}{/Shift}");
     await vi.waitFor(() =>
@@ -1530,5 +1530,114 @@ describe("sidebar thread project name", () => {
     await expect
       .element(screen.getByRole("button", { name: "Thread 0, storefront" }))
       .toBeInTheDocument();
+  });
+});
+
+describe("sidebar project strip", () => {
+  it("filters by single click, toggles back to all, supports shift multi-select, and shows status dots", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
+    stack.defer(() => {
+      __setClientSettingsForTests(previousSettings);
+      useUiStateStore.getState().setSidebarProjectScopeKeys(previousScopeKeys);
+      vi.mocked(useServerConfigs).mockReset();
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarProjectStripEnabled: true,
+    });
+    useUiStateStore.getState().setSidebarProjectScopeKeys([]);
+    vi.mocked(useServerConfigs).mockReturnValue(new Map());
+
+    const alpha = { ...project("alpha"), pinnedAt: "2026-12-17T00:00:00.000Z" };
+    const beta = project("beta");
+    const gamma = project("gamma");
+    const delta = project("delta");
+    vi.mocked(useProjects).mockReturnValue([alpha, beta, gamma, delta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      { ...threadShell(alpha.id, 0), title: "Alpha thread", hasPendingApprovals: true },
+      { ...threadShell(beta.id, 1), title: "Beta thread" },
+      { ...threadShell(gamma.id, 2), title: "Gamma thread" },
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+
+    await using screen = await render(
+      <SharedTooltipProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </SharedTooltipProvider>,
+    );
+
+    const strip = screen.getByTestId("sidebar-project-strip");
+    await expect.element(strip).toBeVisible();
+    await expect.element(screen.getByTestId("sidebar-project-strip-divider")).toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId("sidebar-project-strip-overflow"))
+      .toHaveTextContent("+1");
+    await expect
+      .element(screen.getByTestId("sidebar-project-strip-all"))
+      .toHaveAttribute("aria-pressed", "true");
+
+    const alphaBtn = screen.getByRole("button", { name: "alpha, needs you" });
+    const betaBtn = screen.getByRole("button", { name: "beta", exact: true });
+    await expect.element(alphaBtn).toBeVisible();
+    expect(
+      alphaBtn
+        .element()
+        .querySelector('[data-testid="sidebar-project-strip-dot"]')
+        ?.getAttribute("data-dot-kind"),
+    ).toBe("attention");
+
+    await userEvent.click(alphaBtn);
+    await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
+    await expect.element(alphaBtn.getByText("alpha", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("Alpha thread").first()).toBeVisible();
+    await expect.element(screen.getByText("Beta thread")).not.toBeInTheDocument();
+
+    await userEvent.click(betaBtn, { modifiers: ["Shift"] });
+    await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
+    await expect.element(betaBtn).toHaveAttribute("aria-pressed", "true");
+    await expect.element(screen.getByText("Beta thread").first()).toBeVisible();
+    await expect.element(screen.getByText("Gamma thread")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("sidebar-project-strip-all"));
+    await expect
+      .element(screen.getByTestId("sidebar-project-strip-all"))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(screen.getByText("Gamma thread").first()).toBeVisible();
+
+    // Clicking the sole selected project toggles back to All.
+    await userEvent.click(betaBtn);
+    await expect.element(betaBtn).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(betaBtn);
+    await expect
+      .element(screen.getByTestId("sidebar-project-strip-all"))
+      .toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByTestId("sidebar-project-strip-overflow"));
+    await expect.element(page.getByPlaceholder("Search projects...")).toBeVisible();
+  });
+
+  it("hides when disabled in client settings", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarProjectStripEnabled: false,
+    });
+    vi.mocked(useProjects).mockReturnValue([project("alpha"), project("beta")]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    expect(screen.container.querySelector('[data-testid="sidebar-project-strip"]')).toBeNull();
   });
 });
