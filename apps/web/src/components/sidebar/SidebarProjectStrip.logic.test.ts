@@ -1,10 +1,13 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { buildSidebarProjectStrip } from "./SidebarProjectStrip.logic";
+import {
+  buildSidebarProjectStrip,
+  resolveProjectTileTargetThread,
+} from "./SidebarProjectStrip.logic";
 
 const ENV_ID = EnvironmentId.make("local");
 const NOW = "2026-12-17T12:00:00.000Z";
@@ -90,7 +93,7 @@ function makeThreadShell(
     providerInstanceHistory: [],
     latestRun: null,
     runtime: {
-      status: "idle",
+      status: "ready",
       updatedAt: "2026-12-17T11:00:00.000Z",
     },
     source: {
@@ -181,5 +184,169 @@ describe("buildSidebarProjectStrip", () => {
     expect(model.pinnedItems).toHaveLength(0);
     expect(model.activeItems.map((item) => item.group.displayName)).toEqual(["project-3"]);
     expect(model.hiddenCount).toBe(8);
+  });
+
+  it("keeps pinned tiles in stable order while sorting unpinned active tiles by urgency and recency", () => {
+    const pinnedFirst = makeProjectSnapshot("pinned-first", { pinned: true });
+    const pinnedSecond = makeProjectSnapshot("pinned-second", { pinned: true });
+    const workingProj = makeProjectSnapshot("working-proj");
+    const doneProj = makeProjectSnapshot("done-proj");
+    const failedProj = makeProjectSnapshot("failed-proj");
+    const attentionProj = makeProjectSnapshot("attention-proj");
+    const idleVisitedProj = makeProjectSnapshot("idle-visited-proj");
+
+    const model = buildSidebarProjectStrip({
+      scopeGroups: [
+        pinnedFirst,
+        pinnedSecond,
+        idleVisitedProj,
+        workingProj,
+        doneProj,
+        failedProj,
+        attentionProj,
+      ],
+      projectScopeKeys: [],
+      threads: [
+        // Second pinned project gets attention, yet pinned order must not change.
+        makeThreadShell("pinned-second", "t-pinned-attn", { hasPendingApprovals: true }),
+        makeThreadShell("idle-visited-proj", "t-visited", {
+          updatedAt: "2026-12-17T11:10:00.000Z",
+          lastVisitedAt: "2026-12-17T11:50:00.000Z",
+        }),
+        makeThreadShell("working-proj", "t-working", {
+          updatedAt: "2026-12-17T11:55:00.000Z",
+          runtime: { status: "running", updatedAt: NOW } as EnvironmentThreadShell["runtime"],
+        }),
+        makeThreadShell("done-proj", "t-done", {
+          updatedAt: "2026-12-17T11:40:00.000Z",
+          lastVisitedAt: "2026-12-17T10:00:00.000Z",
+          latestRun: {
+            status: "completed",
+            completedAt: "2026-12-17T11:40:00.000Z",
+          } as EnvironmentThreadShell["latestRun"],
+        }),
+        makeThreadShell("failed-proj", "t-failed", {
+          updatedAt: "2026-12-17T11:30:00.000Z",
+          lastVisitedAt: "2026-12-17T10:00:00.000Z",
+          runtime: {
+            status: "failed",
+            updatedAt: "2026-12-17T11:30:00.000Z",
+          } as EnvironmentThreadShell["runtime"],
+          latestRun: {
+            status: "failed",
+            completedAt: "2026-12-17T11:30:00.000Z",
+          } as EnvironmentThreadShell["latestRun"],
+        }),
+        makeThreadShell("attention-proj", "t-attn", {
+          updatedAt: "2026-12-17T11:20:00.000Z",
+          hasPendingApprovals: true,
+        }),
+      ],
+      delegatedUnderParent: new Set(),
+      snoozeNow: NOW,
+      localLastVisitedAtById: {},
+    });
+
+    expect(model.pinnedItems.map((item) => item.group.displayName)).toEqual([
+      "pinned-first",
+      "pinned-second",
+    ]);
+    expect(model.activeItems.map((item) => item.group.displayName)).toEqual([
+      "attention-proj",
+      "failed-proj",
+      "done-proj",
+      "working-proj",
+      "idle-visited-proj",
+    ]);
+  });
+});
+
+describe("resolveProjectTileTargetThread", () => {
+  it("prioritizes attention, then unread, then last visited, then most recently updated, and stays put if already in project", () => {
+    const alpha = makeProjectSnapshot("alpha");
+    const beta = makeProjectSnapshot("beta");
+
+    const tOldUpdated = makeThreadShell("alpha", "t-old", {
+      updatedAt: "2026-12-17T09:00:00.000Z",
+      lastVisitedAt: "2026-12-17T11:50:00.000Z",
+    });
+    const tRecentUpdated = makeThreadShell("alpha", "t-recent", {
+      updatedAt: "2026-12-17T11:30:00.000Z",
+      lastVisitedAt: "2026-12-17T11:30:00.000Z",
+    });
+    const tUnread = makeThreadShell("alpha", "t-unread", {
+      updatedAt: "2026-12-17T11:40:00.000Z",
+      lastVisitedAt: "2026-12-17T08:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:40:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    });
+    const tAttention = makeThreadShell("alpha", "t-attn", {
+      updatedAt: "2026-12-17T11:00:00.000Z",
+      hasPendingApprovals: true,
+    });
+    const betaThread = makeThreadShell("beta", "t-beta");
+    const betaRef = scopeThreadRef(ENV_ID, betaThread.id);
+
+    // 1. Attention wins over unread & visited.
+    expect(
+      resolveProjectTileTargetThread({
+        group: alpha,
+        threads: [tOldUpdated, tRecentUpdated, tUnread, tAttention, betaThread],
+        delegatedUnderParent: new Set(),
+        snoozeNow: NOW,
+        localLastVisitedAtById: {},
+        activeThreadRef: betaRef,
+      }),
+    ).toEqual(scopeThreadRef(ENV_ID, tAttention.id));
+
+    // 2. Unread (done) wins over visited.
+    expect(
+      resolveProjectTileTargetThread({
+        group: alpha,
+        threads: [tOldUpdated, tRecentUpdated, tUnread, betaThread],
+        delegatedUnderParent: new Set(),
+        snoozeNow: NOW,
+        localLastVisitedAtById: {},
+        activeThreadRef: betaRef,
+      }),
+    ).toEqual(scopeThreadRef(ENV_ID, tUnread.id));
+
+    // 3. Last visited wins over merely more recently updated (Arc Space memory).
+    expect(
+      resolveProjectTileTargetThread({
+        group: alpha,
+        threads: [tOldUpdated, tRecentUpdated, betaThread],
+        delegatedUnderParent: new Set(),
+        snoozeNow: NOW,
+        localLastVisitedAtById: {},
+        activeThreadRef: betaRef,
+      }),
+    ).toEqual(scopeThreadRef(ENV_ID, tOldUpdated.id));
+
+    // 4. Stays on current thread when already inside the clicked project.
+    expect(
+      resolveProjectTileTargetThread({
+        group: alpha,
+        threads: [tOldUpdated, tAttention],
+        delegatedUnderParent: new Set(),
+        snoozeNow: NOW,
+        localLastVisitedAtById: {},
+        activeThreadRef: scopeThreadRef(ENV_ID, tOldUpdated.id),
+      }),
+    ).toBeNull();
+
+    // 5. Empty project returns null.
+    expect(
+      resolveProjectTileTargetThread({
+        group: beta,
+        threads: [tOldUpdated],
+        delegatedUnderParent: new Set(),
+        snoozeNow: NOW,
+        localLastVisitedAtById: {},
+        activeThreadRef: null,
+      }),
+    ).toBeNull();
   });
 });

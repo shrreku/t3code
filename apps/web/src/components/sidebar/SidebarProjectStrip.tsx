@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ProjectFolderDot } from "@t3tools/client-runtime/state/thread-list";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource, ScopedThreadRef } from "@t3tools/contracts";
 import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react";
 import { XIcon } from "lucide-react";
 import {
@@ -18,6 +18,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   buildSidebarProjectStrip,
+  resolveProjectTileTargetThread,
   type SidebarProjectStripItem,
 } from "./SidebarProjectStrip.logic";
 
@@ -26,6 +27,13 @@ const STRIP_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   failed: "bg-error",
   unread: "bg-success",
   working: "bg-info animate-pulse motion-reduce:animate-none",
+};
+
+const TILE_STATUS_TINT_CLASS_NAME: Record<ProjectFolderDot, string> = {
+  attention: "border-warning/60 bg-warning/10 hover:border-warning/80 hover:bg-warning/15",
+  failed: "border-error/60 bg-error/10 hover:border-error/80 hover:bg-error/15",
+  unread: "border-success/55 bg-success/10 hover:border-success/80 hover:bg-success/15",
+  working: "border-info/45 hover:border-info/70",
 };
 
 const STRIP_DOT_STATUS_LABEL = {
@@ -48,8 +56,10 @@ export interface SidebarProjectStripProps {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly snoozeNow: string;
+  readonly activeThreadRef?: ScopedThreadRef | null | undefined;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly onToggleProjectScopeKey: (key: string) => void;
+  readonly onOpenThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   readonly onProjectContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -123,7 +133,7 @@ function ArcProjectTile(props: {
           <span className="font-medium">{group.displayName}</span>
           {subtitle ? <span className="text-muted-foreground">{subtitle}</span> : null}
           <span className="text-muted-foreground">
-            <T>Click to filter · Shift+click to multi-select</T>
+            <T>Click to open & filter · Shift+click to multi-select</T>
           </span>
         </span>
       }
@@ -149,8 +159,14 @@ function ArcProjectTile(props: {
             isSelected
               ? "border-sidebar-foreground/25 bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-foreground/10"
               : isPinned
-                ? "border-sidebar-border/50 bg-sidebar-control-surface/85 text-sidebar-foreground shadow-2xs hover:border-sidebar-border/80 hover:bg-sidebar-row-hover"
-                : "border-dashed border-sidebar-border/55 bg-sidebar-control-surface/35 text-sidebar-muted-foreground hover:border-solid hover:border-sidebar-border/80 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                ? cn(
+                    "border-sidebar-border/50 bg-sidebar-control-surface/85 text-sidebar-foreground shadow-2xs hover:border-sidebar-border/80 hover:bg-sidebar-row-hover",
+                    dot ? TILE_STATUS_TINT_CLASS_NAME[dot] : null,
+                  )
+                : cn(
+                    "border-dashed border-sidebar-border/55 bg-sidebar-control-surface/35 text-sidebar-muted-foreground hover:border-solid hover:border-sidebar-border/80 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                    dot ? TILE_STATUS_TINT_CLASS_NAME[dot] : null,
+                  ),
           )}
         />
       }
@@ -187,8 +203,10 @@ export function SidebarProjectStrip({
   threads,
   delegatedUnderParent,
   snoozeNow,
+  activeThreadRef = null,
   onSetProjectScopeKeys,
   onToggleProjectScopeKey,
+  onOpenThread,
   onProjectContextMenu,
   onOpenAllProjects,
 }: SidebarProjectStripProps) {
@@ -226,6 +244,20 @@ export function SidebarProjectStrip({
       return;
     }
     onSetProjectScopeKeys([projectKey]);
+    if (!onOpenThread) return;
+    const clickedGroup = scopeGroups.find((group) => group.projectKey === projectKey);
+    if (!clickedGroup) return;
+    const targetThreadRef = resolveProjectTileTargetThread({
+      group: clickedGroup,
+      threads,
+      delegatedUnderParent,
+      snoozeNow,
+      localLastVisitedAtById,
+      activeThreadRef,
+    });
+    if (targetThreadRef !== null) {
+      onOpenThread(targetThreadRef);
+    }
   };
 
   return (

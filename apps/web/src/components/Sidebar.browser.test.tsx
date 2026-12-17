@@ -1654,10 +1654,13 @@ describe("sidebar project strip", () => {
       .toBeVisible();
     await expect.element(screen.getByText("Alpha thread").first()).toBeVisible();
     await expect.element(screen.getByText("Beta thread")).not.toBeInTheDocument();
+    expect(screen.router?.state.location.pathname).toContain(alpha.id ? "thread-0" : "");
 
     await userEvent.click(betaBtn, { modifiers: ["Shift"] });
     await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
     await expect.element(betaBtn).toHaveAttribute("aria-pressed", "true");
+    // Shift+click multi-select keeps the current thread open instead of navigating.
+    expect(screen.router?.state.location.pathname).toContain("thread-0");
     await expect
       .element(
         screen

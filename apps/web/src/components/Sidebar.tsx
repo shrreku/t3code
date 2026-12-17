@@ -3840,8 +3840,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 threads={listedThreads}
                 delegatedUnderParent={delegatedUnderParent}
                 snoozeNow={snoozeNow}
+                activeThreadRef={routeTarget?.kind === "server" ? routeTarget.threadRef : null}
                 onSetProjectScopeKeys={setProjectScopeKeys}
                 onToggleProjectScopeKey={toggleProjectScopeKey}
+                onOpenThread={(threadRef) => {
+                  void navigateToThread(threadRef);
+                }}
                 onProjectContextMenu={handleProjectFolderContextMenu}
                 onOpenAllProjects={openProjectScopeMenu}
               />
