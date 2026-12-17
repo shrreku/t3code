@@ -546,6 +546,7 @@ function OpenCommandPaletteDialog(props: {
   const boringSidebarEnabled = useClientSettings((settings) =>
     settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
   );
+  const projectStripEnabled = useClientSettings((settings) => settings.sidebarProjectStripEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -2030,6 +2031,21 @@ function OpenCommandPaletteDialog(props: {
       run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-project-strip",
+    title: projectStripEnabled ? gt`Hide project strip` : gt`Show project strip`,
+    searchTerms: [
+      "toggle project strip",
+      "project bar",
+      "project switcher",
+      "pinned projects",
+      gt`Project strip`,
+    ],
+    icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ sidebarProjectStripEnabled: !projectStripEnabled }),
+  });
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({
