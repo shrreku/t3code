@@ -295,6 +295,10 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
+import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
+import { projectFaviconCache } from "../assets/projectFaviconCache";
+import { generateProjectSvgIcon } from "../lib/projectSvgGenerator";
+import { readProjectSvgIcon, useProjectSvgIconStore } from "../projectSvgIconStore";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
@@ -547,6 +551,9 @@ function OpenCommandPaletteDialog(props: {
     settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
   );
   const projectStripEnabled = useClientSettings((settings) => settings.sidebarProjectStripEnabled);
+  const generatedSvgIconCount = useProjectSvgIconStore(
+    (state) => Object.keys(state.iconsByKey).length,
+  );
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -2046,6 +2053,79 @@ function OpenCommandPaletteDialog(props: {
     icon: <FolderIcon className={ITEM_ICON_CLASS} />,
     run: () => updateClientSettings({ sidebarProjectStripEnabled: !projectStripEnabled }),
   });
+
+  if (projectGroups.length > 0) {
+    actionItems.push({
+      kind: "action",
+      value: "action:auto-generate-project-svg-icons",
+      title: gt`Auto-generate SVG icons for projects without icons`,
+      searchTerms: [
+        "generate svg icons",
+        "auto icon",
+        "project icons",
+        "favicon generator",
+        gt`SVG icon`,
+      ],
+      icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        const items = projectGroups
+          .filter((group) => {
+            if (readProjectSvgIcon(group, group.memberProjects) !== null) return false;
+            if (group.projectIcon != null || group.faviconPath != null) return false;
+            const hasRepoFavicon = group.memberProjects.some((member) => {
+              const cached = projectFaviconCache.peek({
+                environmentId: member.environmentId,
+                cwd: member.workspaceRoot,
+                faviconPath: member.faviconPath,
+              });
+              return cached !== undefined && !isProjectFaviconFallbackUrl(cached);
+            });
+            return !hasRepoFavicon;
+          })
+          .map((group) => {
+            const generated = generateProjectSvgIcon({
+              projectName: group.displayName,
+              style: "auto",
+              palette: "auto",
+              seed: 0,
+            });
+            return {
+              targets: group.memberProjects,
+              entry: {
+                svg: generated.svg,
+                style: generated.resolvedStyle,
+                source: "generated" as const,
+              },
+            };
+          });
+        const created = useProjectSvgIconStore.getState().bulkSetIcons(items);
+        toastManager.add({
+          type: created > 0 ? "success" : "info",
+          title:
+            created > 0
+              ? gt`Generated ${{ count: created }} project SVG icons`
+              : gt`All projects already have icons`,
+        });
+      },
+    });
+  }
+
+  if (generatedSvgIconCount > 0) {
+    actionItems.push({
+      kind: "action",
+      value: "action:clear-generated-project-svg-icons",
+      title: gt`Clear generated project SVG icons`,
+      searchTerms: ["clear svg icons", "reset project icons", "remove generated icons"],
+      icon: <RotateCcwIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useProjectSvgIconStore.getState().clearAll();
+        toastManager.add({
+          type: "success",
+          title: gt`Cleared generated project SVG icons`,
+        });
+      },
+    });
+  }
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({

@@ -16,7 +16,14 @@ import {
 } from "../../projectIconOptions";
 import { cn } from "~/lib/utils";
 import { lucideIconByName } from "../../lib/lucideIconByName";
-import { ProjectIconGlyph } from "../ProjectFavicon";
+import type { SvgIconStyle } from "../../lib/projectSvgGenerator";
+import type { AiSvgGenerationTarget } from "../../hooks/useAiSvgIconGenerator";
+import { ProjectIconGlyph, ProjectSvgGlyph } from "../ProjectFavicon";
+import {
+  initialSvgGeneratorDraft,
+  ProjectSvgGeneratorPane,
+  resolveDraftSvg,
+} from "./ProjectSvgGeneratorPane";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -294,23 +301,16 @@ function EmojiPane({
   );
 }
 
-/**
- * The icon, emoji, and monogram picker. It is controlled, so a dialog can embed it and save the
- * draft with its other fields; `preview` shows the result where it will render. `onEnter` runs on
- * Enter in the letters and custom emoji fields, for hosts that are not a form.
- */
-export function ProjectIconPicker({
+function ProjectIconPickerContent({
   draft,
   savedIcon,
   onDraftChange,
-  preview,
   onEnter,
 }: {
   readonly draft: ProjectIconDraft;
   readonly savedIcon: string | null;
   readonly onDraftChange: (draft: ProjectIconDraft) => void;
-  readonly preview: ReactNode;
-  readonly onEnter?: () => void;
+  readonly onEnter?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -334,32 +334,9 @@ export function ProjectIconPicker({
     event.preventDefault();
     onEnter();
   };
-  return (
-    <div className="space-y-4">
-      {preview}
-      <ToggleGroup
-        aria-label={gt`Icon type`}
-        variant="segmented"
-        className="w-full *:flex-1"
-        value={[draft.mode]}
-        onValueChange={(next) => {
-          const mode = next[0];
-          if (mode === "lucide" || mode === "emoji" || mode === "monogram") {
-            onDraftChange({ ...draft, mode });
-          }
-        }}
-      >
-        <Toggle value="lucide">
-          <T>Icons</T>
-        </Toggle>
-        <Toggle value="emoji">
-          <T>Emoji</T>
-        </Toggle>
-        <Toggle value="monogram">
-          <T>Monogram</T>
-        </Toggle>
-      </ToggleGroup>
 
+  return (
+    <>
       {draft.mode !== "emoji" ? (
         <div>
           <PickerSectionLabel>
@@ -428,22 +405,99 @@ export function ProjectIconPicker({
           </p>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * The icon, emoji, and monogram picker. It is controlled, so a dialog can embed it and save the
+ * draft with its other fields; `preview` shows the result where it will render. `onEnter` runs on
+ * Enter in the letters and custom emoji fields, for hosts that are not a form.
+ */
+export function ProjectIconPicker({
+  draft,
+  savedIcon,
+  onDraftChange,
+  preview,
+  onEnter,
+}: {
+  readonly draft: ProjectIconDraft;
+  readonly savedIcon: string | null;
+  readonly onDraftChange: (draft: ProjectIconDraft) => void;
+  readonly preview: ReactNode;
+  readonly onEnter?: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="space-y-4">
+      {preview}
+      <ToggleGroup
+        aria-label={gt`Icon type`}
+        variant="segmented"
+        className="w-full *:flex-1"
+        value={[draft.mode]}
+        onValueChange={(next) => {
+          const mode = next[0];
+          if (mode === "lucide" || mode === "emoji" || mode === "monogram") {
+            onDraftChange({ ...draft, mode });
+          }
+        }}
+      >
+        <Toggle value="lucide">
+          <T>Icons</T>
+        </Toggle>
+        <Toggle value="emoji">
+          <T>Emoji</T>
+        </Toggle>
+        <Toggle value="monogram">
+          <T>Monogram</T>
+        </Toggle>
+      </ToggleGroup>
+      <ProjectIconPickerContent
+        draft={draft}
+        savedIcon={savedIcon}
+        onDraftChange={onDraftChange}
+        onEnter={onEnter}
+      />
     </div>
   );
 }
 
+export interface ProjectSvgSelection {
+  readonly svg: string;
+  readonly prompt?: string;
+  readonly style?: SvgIconStyle;
+  readonly source: "generated" | "ai" | "custom";
+}
+
+export type ProjectIconPickerDialogMode = ProjectIconOverride["kind"] | "svg";
+
 export function ProjectIconPickerDialog({
   current,
+  currentSvg = null,
+  currentSvgPrompt,
+  currentSvgStyle,
+  initialMode,
   projectName,
   open,
   onOpenChange,
   onSelect,
+  onSelectSvg,
+  onSaveSvgToFile,
+  aiTarget,
 }: {
   readonly current: ProjectIconOverride | null;
+  readonly currentSvg?: string | null | undefined;
+  readonly currentSvgPrompt?: string | undefined;
+  readonly currentSvgStyle?: SvgIconStyle | undefined;
+  readonly initialMode?: ProjectIconPickerDialogMode | undefined;
   readonly projectName: string;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSelect: (icon: ProjectIconOverride) => void;
+  readonly onSelectSvg?: ((selection: ProjectSvgSelection) => void) | undefined;
+  readonly onSaveSvgToFile?: ((svg: string) => Promise<void>) | undefined;
+  readonly aiTarget?: AiSvgGenerationTarget | null | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -451,9 +505,16 @@ export function ProjectIconPickerDialog({
         {/* The popup mounts per open, so the draft below starts from `current` each time. */}
         <ProjectIconPickerBody
           current={current}
+          currentSvg={currentSvg}
+          currentSvgPrompt={currentSvgPrompt}
+          currentSvgStyle={currentSvgStyle}
+          initialMode={initialMode}
           projectName={projectName}
           onClose={() => onOpenChange(false)}
           onSelect={onSelect}
+          onSelectSvg={onSelectSvg}
+          onSaveSvgToFile={onSaveSvgToFile}
+          aiTarget={aiTarget}
         />
       </DialogPopup>
     </Dialog>
@@ -462,28 +523,115 @@ export function ProjectIconPickerDialog({
 
 function ProjectIconPickerBody({
   current,
+  currentSvg,
+  currentSvgPrompt,
+  currentSvgStyle,
+  initialMode,
   projectName,
   onClose,
   onSelect,
+  onSelectSvg,
+  onSaveSvgToFile,
+  aiTarget,
 }: {
   readonly current: ProjectIconOverride | null;
+  readonly currentSvg?: string | null | undefined;
+  readonly currentSvgPrompt?: string | undefined;
+  readonly currentSvgStyle?: SvgIconStyle | undefined;
+  readonly initialMode?: ProjectIconPickerDialogMode | undefined;
   readonly projectName: string;
   readonly onClose: () => void;
   readonly onSelect: (icon: ProjectIconOverride) => void;
+  readonly onSelectSvg?: ((selection: ProjectSvgSelection) => void) | undefined;
+  readonly onSaveSvgToFile?: ((svg: string) => Promise<void>) | undefined;
+  readonly aiTarget?: AiSvgGenerationTarget | null | undefined;
 }) {
   const gt = useGT();
+  const supportsSvg = onSelectSvg !== undefined;
   const [draft, setDraft] = useState(() => initialProjectIconDraft(current, projectName));
+  const [svgDraft, setSvgDraft] = useState(() =>
+    initialSvgGeneratorDraft(currentSvg, currentSvgPrompt, currentSvgStyle),
+  );
+  const [activeTab, setActiveTab] = useState<ProjectIconPickerDialogMode>(() => {
+    if (supportsSvg && (initialMode === "svg" || (initialMode === undefined && currentSvg))) {
+      return "svg";
+    }
+    return initialMode && initialMode !== "svg" ? initialMode : (current?.kind ?? "lucide");
+  });
+
+  const isSvgTab = supportsSvg && activeTab === "svg";
+  const resolvedSvg = isSvgTab ? resolveDraftSvg(svgDraft, projectName) : null;
   const icon = projectIconFromDraft(draft);
   const shown = icon ?? {
     kind: "monogram",
     text: deriveProjectIdentity(projectName).monogram,
     color: draft.color,
   };
+  const canSave = isSvgTab ? resolvedSvg !== null : icon !== null;
   const save = () => {
+    if (isSvgTab) {
+      if (!resolvedSvg || !onSelectSvg) return;
+      onSelectSvg({
+        svg: resolvedSvg,
+        ...(svgDraft.prompt.trim() ? { prompt: svgDraft.prompt.trim() } : {}),
+        style: svgDraft.style,
+        source: svgDraft.source,
+      });
+      onClose();
+      return;
+    }
     if (!icon) return;
     onSelect(icon);
     onClose();
   };
+
+  const previewNode = (
+    <div className="flex items-center justify-between gap-3 rounded-xl border bg-muted/40 p-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-background">
+          {isSvgTab && resolvedSvg ? (
+            <ProjectSvgGlyph svg={resolvedSvg} className="size-8" />
+          ) : (
+            <ProjectIconGlyph
+              icon={shown}
+              className={shown.kind === "monogram" ? "size-8" : "size-6"}
+            />
+          )}
+        </span>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium" dir={textDirection(projectName)}>
+            {projectName}
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
+            {isSvgTab
+              ? svgDraft.source === "ai"
+                ? gt`AI SVG`
+                : svgDraft.source === "custom"
+                  ? gt`Custom SVG`
+                  : gt`Generated SVG`
+              : shown.kind === "lucide"
+                ? iconLabel(shown.name)
+                : shown.kind === "emoji"
+                  ? gt`Emoji`
+                  : gt`Monogram`}
+          </div>
+        </div>
+      </div>
+      <div
+        className="flex shrink-0 items-center gap-1.5 rounded-md border bg-sidebar px-2 py-1"
+        aria-label={gt`Sidebar strip preview`}
+      >
+        {isSvgTab && resolvedSvg ? (
+          <ProjectSvgGlyph svg={resolvedSvg} className="size-4" />
+        ) : (
+          <ProjectIconGlyph icon={shown} className="size-4" />
+        )}
+        <span className="text-xs text-muted-foreground">
+          <T>Strip</T>
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -492,44 +640,87 @@ function ProjectIconPickerBody({
           <T>Choose project icon</T>
         </DialogTitle>
         <DialogDescription>
-          <T>Choose an icon, emoji, or monogram.</T>
+          {supportsSvg ? (
+            <T>Choose an icon, emoji, monogram, or generate an SVG.</T>
+          ) : (
+            <T>Choose an icon, emoji, or monogram.</T>
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        <ProjectIconPicker
-          draft={draft}
-          savedIcon={current?.kind === "lucide" ? current.name : null}
-          onDraftChange={setDraft}
-          onEnter={save}
-          preview={
-            <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-background">
-                <ProjectIconGlyph
-                  icon={shown}
-                  className={shown.kind === "monogram" ? "size-8" : "size-6"}
-                />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium" dir={textDirection(projectName)}>
-                  {projectName}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {shown.kind === "lucide"
-                    ? iconLabel(shown.name)
-                    : shown.kind === "emoji"
-                      ? gt`Emoji`
-                      : gt`Monogram`}
-                </div>
-              </div>
-            </div>
-          }
-        />
+        {supportsSvg ? (
+          <div className="space-y-4">
+            {previewNode}
+            <ToggleGroup
+              aria-label={gt`Icon type`}
+              variant="segmented"
+              className="w-full *:flex-1"
+              value={[activeTab]}
+              onValueChange={(next) => {
+                const mode = next[0] as ProjectIconPickerDialogMode | undefined;
+                if (!mode) return;
+                setActiveTab(mode);
+                if (mode !== "svg") {
+                  setDraft((currentDraft) => ({ ...currentDraft, mode }));
+                }
+              }}
+            >
+              <Toggle value="lucide">
+                <T>Icons</T>
+              </Toggle>
+              <Toggle value="emoji">
+                <T>Emoji</T>
+              </Toggle>
+              <Toggle value="monogram">
+                <T>Monogram</T>
+              </Toggle>
+              <Toggle value="svg" data-testid="project-icon-tab-svg">
+                <T>SVG</T>
+              </Toggle>
+            </ToggleGroup>
+            {isSvgTab ? (
+              <ProjectSvgGeneratorPane
+                projectName={projectName}
+                draft={svgDraft}
+                onDraftChange={setSvgDraft}
+                aiTarget={aiTarget}
+                onSaveToFile={
+                  onSaveSvgToFile
+                    ? async (svg) => {
+                        await onSaveSvgToFile(svg);
+                        onClose();
+                      }
+                    : undefined
+                }
+                onEnter={save}
+              />
+            ) : (
+              <ProjectIconPickerContent
+                draft={draft}
+                savedIcon={current?.kind === "lucide" ? current.name : null}
+                onDraftChange={(next) => {
+                  setDraft(next);
+                  setActiveTab(next.mode);
+                }}
+                onEnter={save}
+              />
+            )}
+          </div>
+        ) : (
+          <ProjectIconPicker
+            draft={draft}
+            savedIcon={current?.kind === "lucide" ? current.name : null}
+            onDraftChange={setDraft}
+            onEnter={save}
+            preview={previewNode}
+          />
+        )}
       </DialogPanel>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button onClick={save} disabled={!icon}>
+        <Button onClick={save} disabled={!canSave}>
           <T>Save icon</T>
         </Button>
       </DialogFooter>

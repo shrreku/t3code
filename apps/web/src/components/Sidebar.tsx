@@ -70,6 +70,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
   type ScopedThreadRef,
@@ -80,7 +81,9 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 
 import { ArrowUpLeftIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
 import {
+  lazy,
   memo,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -140,7 +143,17 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
-import { useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { useProjectGroupUpdate, useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { readProjectSvgIcon, useProjectSvgIconStore } from "../projectSvgIconStore";
+import { refreshProjectFaviconUrl } from "../state/assets";
+import { projectEnvironment } from "../state/projects";
+import { useAtomCommand } from "../state/use-atom-command";
+
+const ProjectIconPickerDialog = lazy(() =>
+  import("./settings/ProjectIconPickerDialog").then((module) => ({
+    default: module.ProjectIconPickerDialog,
+  })),
+);
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
@@ -1382,6 +1395,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   const { canPinProjectGroup: canPinProject, setProjectGroupPinned } = useProjectPin();
+  const { updateProjectGroup } = useProjectGroupUpdate();
+  const writeProjectFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
+  const [iconPickerState, setIconPickerState] = useState<{
+    readonly group: SidebarProjectSnapshot;
+    readonly initialMode: "lucide" | "svg" | undefined;
+  } | null>(null);
   const [draggedProjectKey, setDraggedProjectKey] = useState<string | null>(null);
   const draggedProject =
     draggedProjectKey === null
@@ -1424,11 +1443,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             [
               { id: "new-thread", label: gt`New thread` },
               { id: "copy-path", label: gt`Copy path` },
+              { id: "generate-svg-icon", label: gt`Generate SVG icon…`, separatorBefore: true },
+              { id: "customize-icon", label: gt`Customize icon…` },
               ...(canPinProject(group)
                 ? [
                     group.pinned
-                      ? { id: "unpin", label: gt`Unpin project`, icon: "pin-off" }
-                      : { id: "pin", label: gt`Pin project`, icon: "pin" },
+                      ? {
+                          id: "unpin",
+                          label: gt`Unpin project`,
+                          icon: "pin-off",
+                          separatorBefore: true,
+                        }
+                      : { id: "pin", label: gt`Pin project`, icon: "pin", separatorBefore: true },
                   ]
                 : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
@@ -1444,6 +1470,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
+            return;
+          case "generate-svg-icon":
+            setIconPickerState({ group, initialMode: "svg" });
+            return;
+          case "customize-icon":
+            setIconPickerState({ group, initialMode: undefined });
             return;
           case "pin":
           case "unpin":
@@ -4517,6 +4549,90 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter isElectron={isElectron} />
+      {iconPickerState
+        ? (() => {
+            const targetGroup = iconPickerState.group;
+            const storedSvg = readProjectSvgIcon(targetGroup, targetGroup.memberProjects);
+            const primaryMember = targetGroup.memberProjects[0] ?? targetGroup;
+            const canWriteFile = readEnvironmentScope(
+              primaryMember.environmentId,
+              AuthFilesystemWriteScope,
+            );
+            return (
+              <Suspense fallback={null}>
+                <ProjectIconPickerDialog
+                  current={targetGroup.projectIcon ?? null}
+                  currentSvg={storedSvg?.svg ?? null}
+                  currentSvgPrompt={storedSvg?.prompt}
+                  currentSvgStyle={storedSvg?.style}
+                  initialMode={iconPickerState.initialMode}
+                  projectName={targetGroup.displayName}
+                  open
+                  onOpenChange={(nextOpen) => {
+                    if (!nextOpen) setIconPickerState(null);
+                  }}
+                  onSelect={(icon) => {
+                    useProjectSvgIconStore.getState().clearIcons(targetGroup.memberProjects);
+                    void updateProjectGroup(
+                      targetGroup.memberProjects,
+                      { faviconPath: null, projectIcon: icon },
+                      gt`Failed to update project icon`,
+                    );
+                  }}
+                  onSelectSvg={(selection) => {
+                    useProjectSvgIconStore
+                      .getState()
+                      .setIcons(targetGroup.memberProjects, selection);
+                  }}
+                  {...(canWriteFile
+                    ? {
+                        onSaveSvgToFile: async (svg) => {
+                          const writeResult = await writeProjectFile({
+                            environmentId: primaryMember.environmentId,
+                            input: {
+                              cwd: primaryMember.workspaceRoot,
+                              relativePath: ".t3/icon.svg",
+                              contents: svg,
+                            },
+                          });
+                          if (writeResult._tag === "Failure") {
+                            toastManager.add({
+                              type: "error",
+                              title: gt`Could not write .t3/icon.svg`,
+                            });
+                            return;
+                          }
+                          useProjectSvgIconStore.getState().clearIcons(targetGroup.memberProjects);
+                          await updateProjectGroup(
+                            targetGroup.memberProjects,
+                            { faviconPath: writeResult.value.relativePath, projectIcon: null },
+                            gt`Failed to update project icon`,
+                          );
+                          for (const member of targetGroup.memberProjects) {
+                            refreshProjectFaviconUrl({
+                              environmentId: member.environmentId,
+                              cwd: member.workspaceRoot,
+                              faviconPath: writeResult.value.relativePath,
+                            });
+                          }
+                          toastManager.add({
+                            type: "success",
+                            title: gt`Saved project icon`,
+                            description: writeResult.value.relativePath,
+                          });
+                        },
+                      }
+                    : {})}
+                  aiTarget={{
+                    environmentId: primaryMember.environmentId,
+                    projectId: primaryMember.id,
+                    defaultModelSelection: primaryMember.defaultModelSelection,
+                  }}
+                />
+              </Suspense>
+            );
+          })()
+        : null}
     </SidebarFolderDrop>
   );
 }

@@ -2,8 +2,9 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { useEnvironmentsWithScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { AuthFilesystemWriteScope, AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { mapAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
@@ -15,7 +16,7 @@ import {
   type ProjectGroupUpdate,
 } from "../../hooks/useProjectGroupUpdate";
 import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
-import { InfoIcon, Trash2Icon } from "lucide-react";
+import { InfoIcon, ShapesIcon, Trash2Icon } from "lucide-react";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 
@@ -37,6 +38,11 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environmen
 import { readThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { refreshProjectFaviconUrl } from "../../state/assets";
 import { projectEnvironment } from "../../state/projects";
+import {
+  readProjectSvgIcon,
+  useProjectSvgIcon,
+  useProjectSvgIconStore,
+} from "../../projectSvgIconStore";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -294,10 +300,15 @@ function ProjectDetail({
   const deleteProject = useOrchestrationCommand(projectEnvironment.delete, {
     reportFailure: false,
   });
+  const writeProjectFile = useAtomCommand(projectEnvironment.writeFile, {
+    reportFailure: false,
+  });
   const projectNameEditedRef = useRef(false);
 
   const faviconPath = group.faviconPath ?? null;
   const projectIcon = group.projectIcon ?? null;
+  const customSvg = useProjectSvgIcon(group, group.memberProjects);
+  const storedCustomSvg = customSvg ? readProjectSvgIcon(group, group.memberProjects) : null;
   const pickProjectFavicon =
     typeof window !== "undefined" &&
     group.memberProjects.every(
@@ -336,12 +347,16 @@ function ProjectDetail({
 
   const [faviconPickerOpen, setFaviconPickerOpen] = useComposerMenuState(!canEditGroup);
   const [iconPickerOpen, setIconPickerOpen] = useComposerMenuState(!canEditGroup);
+  const [iconPickerInitialMode, setIconPickerInitialMode] = useState<
+    "lucide" | "emoji" | "monogram" | "svg" | undefined
+  >(undefined);
   const [isSavingFavicon, setIsSavingFavicon] = useState(false);
   const savingFaviconRef = useRef(false);
   const setProjectIcon = async (input: Parameters<typeof updateAllMembers>[0]) => {
     if (savingFaviconRef.current) return;
     savingFaviconRef.current = true;
     setIsSavingFavicon(true);
+    useProjectSvgIconStore.getState().clearIcons(group.memberProjects);
     await updateAllMembers(input, gt`Failed to update project icon`);
     for (const member of group.memberProjects) {
       const update = typeof input === "function" ? input(member) : input;
@@ -354,6 +369,35 @@ function ProjectDetail({
     }
     savingFaviconRef.current = false;
     setIsSavingFavicon(false);
+  };
+  const canWriteIconFile = readEnvironmentScope(
+    filePickerProject.environmentId,
+    AuthFilesystemWriteScope,
+  );
+  const saveSvgToWorkspaceFile = async (svg: string) => {
+    const writeResult = await writeProjectFile({
+      environmentId: filePickerProject.environmentId,
+      input: {
+        cwd: filePickerProject.workspaceRoot,
+        relativePath: ".t3/icon.svg",
+        contents: svg,
+      },
+    });
+    if (writeResult._tag === "Failure") {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not write .t3/icon.svg`,
+        }),
+      );
+      return;
+    }
+    await setProjectIcon({ faviconPath: writeResult.value.relativePath, projectIcon: null });
+    toastManager.add({
+      type: "success",
+      title: gt`Saved project icon`,
+      description: writeResult.value.relativePath,
+    });
   };
 
   const hasMultipleCheckouts = group.memberProjects.length > 1;
@@ -619,15 +663,20 @@ function ProjectDetail({
           <SettingsRow
             title={gt`Project icon`}
             description={
-              projectIcon?.kind === "lucide"
-                ? `${projectIcon.name} · ${projectIcon.color}`
-                : projectIcon?.kind === "monogram"
-                  ? `${projectIcon.text} · ${projectIcon.color}`
-                  : projectIcon?.kind === "emoji"
-                    ? projectIcon.emoji
-                    : (faviconPath ?? gt`Automatic`)
+              customSvg !== null
+                ? storedCustomSvg?.prompt
+                  ? gt`Custom SVG · ${{ prompt: storedCustomSvg.prompt }}`
+                  : gt`Custom SVG`
+                : projectIcon?.kind === "lucide"
+                  ? `${projectIcon.name} · ${projectIcon.color}`
+                  : projectIcon?.kind === "monogram"
+                    ? `${projectIcon.text} · ${projectIcon.color}`
+                    : projectIcon?.kind === "emoji"
+                      ? projectIcon.emoji
+                      : (faviconPath ?? gt`Automatic`)
             }
             resetAction={
+              customSvg !== null ||
               group.memberProjects.some((member) => !hasDefaultProjectIcon(member)) ? (
                 <SettingResetButton
                   ariaLabel={gt`Reset project icon to default`}
@@ -637,15 +686,32 @@ function ProjectDetail({
               ) : null
             }
             control={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <ProjectFavicon project={group} className="size-6" />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  aria-label={gt`Generate an SVG project icon`}
+                  disabled={isSavingFavicon}
+                  onClick={() => {
+                    setIconPickerInitialMode("svg");
+                    setIconPickerOpen(true);
+                  }}
+                >
+                  <ShapesIcon className="size-3.5" />
+                  <T>Generate SVG</T>
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
                   type="button"
                   aria-label={gt`Choose a project icon`}
                   disabled={isSavingFavicon || !canEditGroup}
-                  onClick={() => setIconPickerOpen(true)}
+                  onClick={() => {
+                    setIconPickerInitialMode(undefined);
+                    setIconPickerOpen(true);
+                  }}
                 >
                   <T>Choose icon</T>
                 </Button>
@@ -768,14 +834,32 @@ function ProjectDetail({
         open={faviconPickerOpen && canEditGroup}
         projectName={group.displayName}
       />
-      {iconPickerOpen && canEditGroup ? (
+      {iconPickerOpen ? (
         <Suspense fallback={null}>
           <ProjectIconPickerDialog
             current={projectIcon}
-            projectName={group.title}
+            currentSvg={customSvg}
+            currentSvgPrompt={storedCustomSvg?.prompt}
+            currentSvgStyle={storedCustomSvg?.style}
+            initialMode={iconPickerInitialMode}
+            projectName={group.displayName}
             open
-            onOpenChange={setIconPickerOpen}
+            onOpenChange={(nextOpen) => {
+              setIconPickerOpen(nextOpen);
+              if (!nextOpen) setIconPickerInitialMode(undefined);
+            }}
             onSelect={(icon) => void setProjectIcon({ faviconPath: null, projectIcon: icon })}
+            onSelectSvg={(selection) => {
+              useProjectSvgIconStore.getState().setIcons(group.memberProjects, selection);
+            }}
+            {...(canEditGroup && canWriteIconFile
+              ? { onSaveSvgToFile: saveSvgToWorkspaceFile }
+              : {})}
+            aiTarget={{
+              environmentId: filePickerProject.environmentId,
+              projectId: filePickerProject.id,
+              defaultModelSelection: filePickerProject.defaultModelSelection,
+            }}
           />
         </Suspense>
       ) : null}

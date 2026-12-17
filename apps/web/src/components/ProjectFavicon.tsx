@@ -12,6 +12,8 @@ import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets";
 import { deriveProjectIdentity } from "../projectIdentity";
 import { projectIconColorClassName } from "../projectIconColors";
+import { svgToDataUrl } from "../lib/projectSvgGenerator";
+import { useProjectSvgIcon } from "../projectSvgIconStore";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
@@ -80,7 +82,25 @@ function renderExplicitProjectIcon(
   return null;
 }
 
+export function ProjectSvgGlyph(props: {
+  readonly svg: string;
+  readonly className?: string | undefined;
+}) {
+  return (
+    <img
+      src={svgToDataUrl(props.svg)}
+      alt=""
+      data-slot="project-svg-icon"
+      className={cn("size-3.5 shrink-0 rounded-[25%] object-contain", props.className)}
+    />
+  );
+}
+
 export function ProjectFavicon(input: ProjectFaviconProps) {
+  const customSvg = useProjectSvgIcon(input.project, input.fallbackProjects);
+  if (customSvg !== null) {
+    return <ProjectSvgGlyph svg={customSvg} className={input.className} />;
+  }
   const explicit = renderExplicitProjectIcon(input.project.projectIcon, input.className);
   if (explicit !== null) return explicit;
   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
