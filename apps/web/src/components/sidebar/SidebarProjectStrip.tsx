@@ -29,11 +29,29 @@ const STRIP_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   working: "bg-info animate-pulse motion-reduce:animate-none",
 };
 
+const STRIP_COUNT_BADGE_CLASS_NAME: Record<ProjectFolderDot, string> = {
+  attention: "bg-warning text-zinc-950",
+  failed: "bg-error text-white",
+  unread: "bg-success text-white",
+  working: "bg-info text-white",
+};
+
 const TILE_STATUS_TINT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   attention: "border-warning/60 bg-warning/10 hover:border-warning/80 hover:bg-warning/15",
   failed: "border-error/60 bg-error/10 hover:border-error/80 hover:bg-error/15",
   unread: "border-success/55 bg-success/10 hover:border-success/80 hover:bg-success/15",
   working: "border-info/45 hover:border-info/70",
+};
+
+const SELECTED_TILE_STATUS_TINT_CLASS_NAME: Record<ProjectFolderDot, string> = {
+  attention:
+    "border-warning/80 bg-warning/15 text-sidebar-foreground shadow-xs ring-1 ring-inset ring-warning/35",
+  failed:
+    "border-error/80 bg-error/15 text-sidebar-foreground shadow-xs ring-1 ring-inset ring-error/35",
+  unread:
+    "border-success/75 bg-success/15 text-sidebar-foreground shadow-xs ring-1 ring-inset ring-success/30",
+  working:
+    "border-info/70 bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-info/30",
 };
 
 const STRIP_DOT_STATUS_LABEL = {
@@ -116,9 +134,13 @@ function ArcProjectTile(props: {
   const gt = useGT();
   const m = useMessages();
   const { item } = props;
-  const { group, isSelected, isPinned, dot, activeThreadCount } = item;
+  const { group, isSelected, isPinned, dot, dotCount, activeThreadCount } = item;
 
-  const statusText = dot ? m(STRIP_DOT_STATUS_LABEL[dot]) : null;
+  const statusText = dot
+    ? dotCount > 1
+      ? `${m(STRIP_DOT_STATUS_LABEL[dot])} (${dotCount})`
+      : m(STRIP_DOT_STATUS_LABEL[dot])
+    : null;
   const countText =
     activeThreadCount > 0
       ? gt`${plural({ count: activeThreadCount }, { one: part`${{ count: activeThreadCount }} active thread`, other: part`${{ count: activeThreadCount }} active threads` })}`
@@ -157,7 +179,9 @@ function ArcProjectTile(props: {
           className={cn(
             "relative flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border outline-none select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-95 motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             isSelected
-              ? "border-sidebar-foreground/25 bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-foreground/10"
+              ? dot
+                ? SELECTED_TILE_STATUS_TINT_CLASS_NAME[dot]
+                : "border-sidebar-foreground/25 bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-foreground/10"
               : isPinned
                 ? cn(
                     "border-sidebar-border/50 bg-sidebar-control-surface/85 text-sidebar-foreground shadow-2xs hover:border-sidebar-border/80 hover:bg-sidebar-row-hover",
@@ -178,15 +202,33 @@ function ArcProjectTile(props: {
         defer
       />
       {dot ? (
-        <span
-          aria-hidden
-          data-testid="sidebar-project-strip-dot"
-          data-dot-kind={dot}
-          className={cn(
-            "pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2 ring-sidebar-control-surface",
-            STRIP_DOT_CLASS_NAME[dot],
-          )}
-        />
+        dotCount > 1 ? (
+          <span
+            aria-hidden
+            data-testid="sidebar-project-strip-dot"
+            data-dot-kind={dot}
+            data-dot-count={dotCount}
+            className={cn(
+              "pointer-events-none absolute top-1 right-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-3xs leading-none font-semibold tabular-nums ring-2",
+              isSelected ? "ring-sidebar-row-active" : "ring-sidebar-control-surface",
+              STRIP_COUNT_BADGE_CLASS_NAME[dot],
+            )}
+          >
+            {dotCount > 9 ? "9+" : dotCount}
+          </span>
+        ) : (
+          <span
+            aria-hidden
+            data-testid="sidebar-project-strip-dot"
+            data-dot-kind={dot}
+            data-dot-count={dotCount}
+            className={cn(
+              "pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full ring-2",
+              isSelected ? "ring-sidebar-row-active" : "ring-sidebar-control-surface",
+              STRIP_DOT_CLASS_NAME[dot],
+            )}
+          />
+        )
       ) : null}
     </SharedTooltipTrigger>
   );

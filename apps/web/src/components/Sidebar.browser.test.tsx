@@ -1710,4 +1710,75 @@ describe("sidebar project strip", () => {
 
     expect(screen.container.querySelector('[data-testid="sidebar-project-strip"]')).toBeNull();
   });
+
+  it("keeps green status tint and Done count on the selected tile when multiple Done threads remain", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
+    stack.defer(() => {
+      __setClientSettingsForTests(previousSettings);
+      useUiStateStore.getState().setSidebarProjectScopeKeys(previousScopeKeys);
+      vi.mocked(useServerConfigs).mockReset();
+    });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarProjectStripEnabled: true,
+    });
+    useUiStateStore.getState().setSidebarProjectScopeKeys([]);
+    vi.mocked(useServerConfigs).mockReturnValue(new Map());
+
+    const alpha = { ...project("alpha"), pinnedAt: "2026-12-17T00:00:00.000Z" };
+    const beta = project("beta");
+    const doneOlder: EnvironmentThreadShell = {
+      ...threadShell(alpha.id, 10),
+      title: "Done older",
+      updatedAt: "2026-12-17T11:30:00.000Z",
+      lastVisitedAt: "2026-12-17T10:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:30:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    };
+    const doneNewer: EnvironmentThreadShell = {
+      ...threadShell(alpha.id, 11),
+      title: "Done newer",
+      updatedAt: "2026-12-17T11:45:00.000Z",
+      lastVisitedAt: "2026-12-17T10:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:45:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    };
+    const betaThread = { ...threadShell(beta.id, 12), title: "Beta thread" };
+    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([doneOlder, doneNewer, betaThread]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: { environmentId: betaThread.environmentId, threadId: betaThread.id },
+    });
+
+    await using screen = await render(
+      <SharedTooltipProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </SharedTooltipProvider>,
+    );
+
+    const alphaBtn = screen.getByRole("button", { name: "alpha, done" });
+    await expect.element(alphaBtn).toBeVisible();
+    const dotBefore = alphaBtn.element().querySelector('[data-testid="sidebar-project-strip-dot"]');
+    expect(dotBefore?.getAttribute("data-dot-kind")).toBe("unread");
+    expect(dotBefore?.getAttribute("data-dot-count")).toBe("2");
+    expect(dotBefore?.textContent).toBe("2");
+
+    await userEvent.click(alphaBtn);
+    await expect.element(alphaBtn).toHaveAttribute("aria-pressed", "true");
+    // Opens only the newest Done thread; the tile stays green-tinted while Done threads remain.
+    expect(screen.router?.state.location.pathname).toContain("thread-11");
+    expect(alphaBtn.element().className).toContain("border-success/75");
+    expect(alphaBtn.element().className).toContain("bg-success/15");
+    await expect.element(screen.getByText("Done older").first()).toBeVisible();
+    await expect.element(screen.getByText("Done newer").first()).toBeVisible();
+  });
 });

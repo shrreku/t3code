@@ -10,16 +10,9 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 
+// Consistent status priority across tile dots, unpinned sorting, and overflow:
+// actionable/finished results ("unread") surface above still-running ("working") threads.
 const DOT_PRIORITY: Record<ProjectFolderDot, number> = {
-  attention: 4,
-  failed: 3,
-  working: 2,
-  unread: 1,
-};
-
-// When ordering unpinned active tiles, freshly finished ("unread") work bubbles above
-// still-running ("working") work so completed results surface right beside pinned favorites.
-const ACTIVE_SORT_PRIORITY: Record<ProjectFolderDot, number> = {
   attention: 4,
   failed: 3,
   unread: 2,
@@ -31,6 +24,7 @@ export interface SidebarProjectStripItem {
   readonly isSelected: boolean;
   readonly isPinned: boolean;
   readonly dot: ProjectFolderDot | null;
+  readonly dotCount: number;
   readonly activeThreadCount: number;
   readonly latestActivityAt: string;
 }
@@ -70,6 +64,31 @@ function isOpenTopLevelThread(thread: EnvironmentThreadShell, snoozeNow: string)
   if (thread.lineage.sideChat || thread.lineage.workflowStep) return false;
   if (thread.lineage.parentThreadId !== null) return false;
   return true;
+}
+
+function resolveStripDotSummary(
+  openThreads: readonly EnvironmentThreadShell[],
+  localLastVisitedAtById: Readonly<Record<string, string>>,
+): { readonly dot: ProjectFolderDot | null; readonly dotCount: number } {
+  let winningDot: ProjectFolderDot | null = null;
+  let winningCount = 0;
+
+  for (const thread of openThreads) {
+    const lastVisitedAt = resolveThreadLastVisitedAt(
+      thread.lastVisitedAt,
+      localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+    );
+    const threadDot = resolveSidebarFolderDot([{ ...thread, lastVisitedAt }]);
+    if (threadDot === null) continue;
+    if (winningDot === null || DOT_PRIORITY[threadDot] > DOT_PRIORITY[winningDot]) {
+      winningDot = threadDot;
+      winningCount = 1;
+    } else if (threadDot === winningDot) {
+      winningCount += 1;
+    }
+  }
+
+  return { dot: winningDot, dotCount: winningCount };
 }
 
 export function buildSidebarProjectStrip(input: {
@@ -115,20 +134,10 @@ export function buildSidebarProjectStrip(input: {
   const allItems: Array<{ readonly item: SidebarProjectStripItem; readonly index: number }> =
     scopeGroups.map((group, index) => {
       const openThreads = threadsByGroupIndex[index]!;
-      const dot =
+      const { dot, dotCount } =
         openThreads.length > 0
-          ? resolveSidebarFolderDot(
-              openThreads.map((thread) => ({
-                ...thread,
-                lastVisitedAt: resolveThreadLastVisitedAt(
-                  thread.lastVisitedAt,
-                  localLastVisitedAtById[
-                    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
-                  ],
-                ),
-              })),
-            )
-          : null;
+          ? resolveStripDotSummary(openThreads, localLastVisitedAtById)
+          : { dot: null, dotCount: 0 };
       let latestActivityAt = group.updatedAt;
       for (const thread of openThreads) {
         const candidate = threadActivityTimestamp(thread);
@@ -143,6 +152,7 @@ export function buildSidebarProjectStrip(input: {
           isSelected: selectedKeySet.has(group.projectKey),
           isPinned: group.pinned,
           dot,
+          dotCount,
           activeThreadCount: openThreads.length,
           latestActivityAt,
         },
@@ -172,8 +182,8 @@ export function buildSidebarProjectStrip(input: {
   // Unpinned active tiles bubble dynamically by urgency (attention -> failed -> done -> working)
   // and then by most recent thread activity.
   activeEntries.sort((a, b) => {
-    const aPriority = a.item.dot ? ACTIVE_SORT_PRIORITY[a.item.dot] : 0;
-    const bPriority = b.item.dot ? ACTIVE_SORT_PRIORITY[b.item.dot] : 0;
+    const aPriority = a.item.dot ? DOT_PRIORITY[a.item.dot] : 0;
+    const bPriority = b.item.dot ? DOT_PRIORITY[b.item.dot] : 0;
     if (aPriority !== bPriority) return bPriority - aPriority;
     const recency = compareIsoDesc(a.item.latestActivityAt, b.item.latestActivityAt);
     if (recency !== 0) return recency;

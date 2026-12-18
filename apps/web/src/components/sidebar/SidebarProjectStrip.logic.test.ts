@@ -259,6 +259,53 @@ describe("buildSidebarProjectStrip", () => {
       "idle-visited-proj",
     ]);
   });
+
+  it("counts multiple Done threads per project and keeps unread above working", () => {
+    const alpha = makeProjectSnapshot("alpha", { pinned: true });
+    const tDone1 = makeThreadShell("alpha", "t-done-1", {
+      updatedAt: "2026-12-17T11:40:00.000Z",
+      lastVisitedAt: "2026-12-17T10:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:40:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    });
+    const tDone2 = makeThreadShell("alpha", "t-done-2", {
+      updatedAt: "2026-12-17T11:50:00.000Z",
+      lastVisitedAt: "2026-12-17T10:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:50:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    });
+    const tWorking = makeThreadShell("alpha", "t-working", {
+      updatedAt: "2026-12-17T11:55:00.000Z",
+      runtime: { status: "running", updatedAt: NOW } as EnvironmentThreadShell["runtime"],
+    });
+
+    const beforeVisit = buildSidebarProjectStrip({
+      scopeGroups: [alpha],
+      projectScopeKeys: [alpha.projectKey],
+      threads: [tDone1, tDone2, tWorking],
+      delegatedUnderParent: new Set(),
+      snoozeNow: NOW,
+      localLastVisitedAtById: {},
+    });
+    expect(beforeVisit.pinnedItems[0]?.dot).toBe("unread");
+    expect(beforeVisit.pinnedItems[0]?.dotCount).toBe(2);
+
+    // Visiting one Done thread leaves the remaining Done thread counted and green.
+    const afterOneVisit = buildSidebarProjectStrip({
+      scopeGroups: [alpha],
+      projectScopeKeys: [alpha.projectKey],
+      threads: [tDone1, { ...tDone2, lastVisitedAt: "2026-12-17T11:55:00.000Z" }, tWorking],
+      delegatedUnderParent: new Set(),
+      snoozeNow: NOW,
+      localLastVisitedAtById: {},
+    });
+    expect(afterOneVisit.pinnedItems[0]?.dot).toBe("unread");
+    expect(afterOneVisit.pinnedItems[0]?.dotCount).toBe(1);
+  });
 });
 
 describe("resolveProjectTileTargetThread", () => {
