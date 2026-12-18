@@ -2,9 +2,11 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ProjectFolderDot } from "@t3tools/client-runtime/state/thread-list";
 import type { ContextMenuSource, ScopedThreadRef } from "@t3tools/contracts";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg, plural, part, T, useGT, useMessages, Var } from "gt-react";
-import { XIcon } from "lucide-react";
+import { CheckIcon, XIcon } from "lucide-react";
 import {
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
@@ -15,7 +17,9 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
 import { ProjectFavicon } from "../ProjectFavicon";
+import type { SnoozePreset } from "../Sidebar.snooze";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ProjectSnoozeMenuButton } from "./SidebarProjectGroupSection";
 import {
   buildSidebarProjectStrip,
   resolveProjectTileTargetThread,
@@ -75,9 +79,16 @@ export interface SidebarProjectStripProps {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly snoozeNow: string;
   readonly activeThreadRef?: ScopedThreadRef | null | undefined;
+  readonly timestampFormat?: TimestampFormat | undefined;
+  readonly canSettleProject?: ((group: SidebarProjectSnapshot) => boolean) | undefined;
+  readonly canSnoozeProject?: ((group: SidebarProjectSnapshot) => boolean) | undefined;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  readonly onSettleProject?: ((group: SidebarProjectSnapshot) => void) | undefined;
+  readonly onSnoozeProject?:
+    | ((group: SidebarProjectSnapshot, preset: Pick<SnoozePreset, "snoozedUntil">) => void)
+    | undefined;
   readonly onProjectContextMenu: (
     group: SidebarProjectSnapshot,
     position: { x: number; y: number },
@@ -246,14 +257,20 @@ export function SidebarProjectStrip({
   delegatedUnderParent,
   snoozeNow,
   activeThreadRef = null,
+  timestampFormat = "locale",
+  canSettleProject,
+  canSnoozeProject,
   onSetProjectScopeKeys,
   onToggleProjectScopeKey,
   onOpenThread,
+  onSettleProject,
+  onSnoozeProject,
   onProjectContextMenu,
   onOpenAllProjects,
 }: SidebarProjectStripProps) {
   const gt = useGT();
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const [filterBarSnoozeOpenRaw, setFilterBarSnoozeOpen] = useState(false);
 
   const model = buildSidebarProjectStrip({
     scopeGroups,
@@ -265,12 +282,23 @@ export function SidebarProjectStrip({
   });
 
   const visibleItems = [...model.pinnedItems, ...model.activeItems];
+  const singleSelectedKey = projectScopeKeys.length === 1 ? projectScopeKeys[0] : null;
+  const selectedGroups = scopeGroups.filter((group) => projectScopeKeys.includes(group.projectKey));
+  const soleSelectedGroup = selectedGroups.length === 1 ? (selectedGroups[0] ?? null) : null;
+  const showFilterBarSnooze =
+    soleSelectedGroup !== null &&
+    onSnoozeProject !== undefined &&
+    (canSnoozeProject?.(soleSelectedGroup) ?? false);
+  const showFilterBarSettle =
+    soleSelectedGroup !== null &&
+    onSettleProject !== undefined &&
+    (canSettleProject?.(soleSelectedGroup) ?? false);
+  if (filterBarSnoozeOpenRaw && !showFilterBarSnooze) setFilterBarSnoozeOpen(false);
+  const filterBarSnoozeOpen = filterBarSnoozeOpenRaw && showFilterBarSnooze;
+
   if (visibleItems.length === 0) {
     return null;
   }
-
-  const singleSelectedKey = projectScopeKeys.length === 1 ? projectScopeKeys[0] : null;
-  const selectedGroups = scopeGroups.filter((group) => projectScopeKeys.includes(group.projectKey));
   const totalCells = visibleItems.length + (model.hiddenCount > 0 ? 1 : 0);
   const columns = totalCells <= 2 ? 2 : totalCells === 3 ? 3 : 4;
   const gridColsClassName =
@@ -369,15 +397,48 @@ export function SidebarProjectStrip({
               ? selectedGroups[0].displayName
               : gt`${plural({ count: selectedGroups.length }, { one: part`${{ count: selectedGroups.length }} project`, other: part`${{ count: selectedGroups.length }} projects` })}`}
           </span>
-          <button
-            type="button"
-            data-testid="sidebar-project-strip-all"
-            onClick={() => onSetProjectScopeKeys([])}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <XIcon aria-hidden className="size-3" />
-            <T context="sidebar project strip all filter">All</T>
-          </button>
+          <span className="flex shrink-0 items-center gap-0.5">
+            {showFilterBarSnooze && soleSelectedGroup && onSnoozeProject ? (
+              <ProjectSnoozeMenuButton
+                projectName={soleSelectedGroup.displayName}
+                environmentId={soleSelectedGroup.environmentId}
+                timestampFormat={timestampFormat}
+                open={filterBarSnoozeOpen}
+                onOpenChange={setFilterBarSnoozeOpen}
+                onSnooze={(preset) => onSnoozeProject(soleSelectedGroup, preset)}
+                testId="sidebar-project-strip-filter-snooze"
+              />
+            ) : null}
+            {showFilterBarSettle && soleSelectedGroup && onSettleProject ? (
+              <SharedTooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    data-testid="sidebar-project-strip-filter-settle"
+                    aria-label={gt`Settle ${{ project: soleSelectedGroup.displayName }}`}
+                    onClick={() => onSettleProject(soleSelectedGroup)}
+                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  />
+                }
+                label={
+                  <T>
+                    Settle <Var>{soleSelectedGroup.displayName}</Var>
+                  </T>
+                }
+              >
+                <CheckIcon aria-hidden className="size-3" />
+              </SharedTooltipTrigger>
+            ) : null}
+            <button
+              type="button"
+              data-testid="sidebar-project-strip-all"
+              onClick={() => onSetProjectScopeKeys([])}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-sidebar-muted-foreground outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <XIcon aria-hidden className="size-3" />
+              <T context="sidebar project strip all filter">All</T>
+            </button>
+          </span>
         </div>
       ) : null}
     </div>

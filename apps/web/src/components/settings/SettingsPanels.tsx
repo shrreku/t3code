@@ -541,6 +541,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarProjectStripEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectStripEnabled
       ? [gt`Project strip`]
       : []),
+    ...(settings.sidebarGroupByProjectInAll !== DEFAULT_UNIFIED_SETTINGS.sidebarGroupByProjectInAll
+      ? [gt`Group All view by project`]
+      : []),
     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
       ? [gt`Auto-settle inactive threads`]
       : []),
@@ -752,6 +755,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarProjectStripEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarProjectStripEnabled,
+      sidebarGroupByProjectInAll: DEFAULT_UNIFIED_SETTINGS.sidebarGroupByProjectInAll,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
@@ -998,7 +1002,6 @@ export function GeneralSettingsPanel() {
                 onClick={() =>
                   updateSettings({
                     sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
-                    sidebarProjectStripEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarProjectStripEnabled,
                   })
                 }
               />
@@ -1042,6 +1045,37 @@ export function GeneralSettingsPanel() {
                 updateSettings({ sidebarProjectStripEnabled: Boolean(checked) })
               }
               aria-label={gt`Project strip`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("all-view-project-groups")}
+          description={
+            <T>
+              Group active threads by project with internally scrollable sections when viewing all
+              projects in the sidebar.
+            </T>
+          }
+          resetAction={
+            settings.sidebarGroupByProjectInAll !==
+            DEFAULT_UNIFIED_SETTINGS.sidebarGroupByProjectInAll ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset All view project grouping to default`}
+                onClick={() =>
+                  updateSettings({
+                    sidebarGroupByProjectInAll: DEFAULT_UNIFIED_SETTINGS.sidebarGroupByProjectInAll,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.sidebarGroupByProjectInAll}
+              onCheckedChange={(checked) =>
+                updateSettings({ sidebarGroupByProjectInAll: Boolean(checked) })
+              }
+              aria-label={gt`Group All view by project`}
             />
           }
         />

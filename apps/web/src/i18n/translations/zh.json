@@ -22249,9 +22249,23 @@
     " 所有者的设置。"
   ],
   "a21254b9f28477f8": [["repository"], " 使用的 ", ["label"], " 账户"],
-  "ee6b90e6f14ca6b5": ["默认（", { "t": "RedactedLogin", "i": 1 }, "）"],
+  "ee6b90e6f14ca6b5": [
+    "默认（",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    "）"
+  ],
   "affaa9baf4210546": "默认",
-  "9074ac3bf0bf490a": ["此登录账户已不再登录，因此 ", { "i": 1, "v": "v" }, " 使用默认账户。"],
+  "9074ac3bf0bf490a": [
+    "此登录账户已不再登录，因此 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 使用默认账户。"
+  ],
   "4e1b110c75783939": "清除覆盖",
   "8c55d525001ecbb6": "仓库所有者",
   "4e15e440ba9dc3f5": "仓库",
@@ -22262,5 +22276,29 @@
   "4b0d04596075e4c8": "所有仓库都使用默认账户。添加覆盖即可为某个所有者或仓库使用其他登录账户。",
   "1c62629150f90c20": "此所有者的所有仓库",
   "d474542c17ada902": "添加覆盖",
-  "8077d6efcae6cf94": "正在加载 issues"
+  "8077d6efcae6cf94": "正在加载 issues",
+  "725c25f1aca21fc6": ["Settle project (", ["count"], ")"],
+  "3e700f1f3bfe9af6": ["Wake project (", ["count"], ")"],
+  "4409e62dbf82c92b": ["Snooze project (", ["count"], ")"],
+  "7c7389d6ddfbd331": "Ungroup All view by project",
+  "78f941c3d9171d07": "Group All view by project",
+  "caecf26fbf6e4d3e": "Reset All view project grouping to default",
+  "dcfec1604352b137": "Group active threads by project with internally scrollable sections when viewing all projects in the sidebar.",
+  "9dfeac5d0331567b": "group all projects scrollable sections sidebar threads",
+  "bbbfbcf8db6b7306": ["Snooze ", ["project"]],
+  "f930262b447af4a0": ["Settle ", ["project"]],
+  "12931284c1939ba9": [
+    "Snooze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "12d3d494414fcc05": [
+    "Settle ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ]
 }

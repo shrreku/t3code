@@ -1633,8 +1633,9 @@ describe("sidebar project strip", () => {
       screen.container.querySelector('[data-testid="sidebar-project-strip-filter-bar"]'),
     ).toBeNull();
 
-    const alphaBtn = screen.getByRole("button", { name: "alpha, needs you" });
-    const betaBtn = screen.getByRole("button", { name: "beta", exact: true });
+    const grid = screen.getByTestId("sidebar-project-grid");
+    const alphaBtn = grid.getByRole("button", { name: "alpha, needs you" });
+    const betaBtn = grid.getByRole("button", { name: "beta", exact: true });
     await expect.element(alphaBtn).toBeVisible();
     await expect.element(alphaBtn).toHaveAttribute("data-pinned", "true");
     await expect.element(betaBtn).toHaveAttribute("data-pinned", "false");
@@ -1765,7 +1766,9 @@ describe("sidebar project strip", () => {
       </SharedTooltipProvider>,
     );
 
-    const alphaBtn = screen.getByRole("button", { name: "alpha, done" });
+    const alphaBtn = screen
+      .getByTestId("sidebar-project-grid")
+      .getByRole("button", { name: "alpha, done" });
     await expect.element(alphaBtn).toBeVisible();
     const dotBefore = alphaBtn.element().querySelector('[data-testid="sidebar-project-strip-dot"]');
     expect(dotBefore?.getAttribute("data-dot-kind")).toBe("unread");
@@ -1780,5 +1783,122 @@ describe("sidebar project strip", () => {
     expect(alphaBtn.element().className).toContain("bg-success/15");
     await expect.element(screen.getByText("Done older").first()).toBeVisible();
     await expect.element(screen.getByText("Done newer").first()).toBeVisible();
+  });
+
+  it("groups active threads by project with internal scrolling in All view and supports settling/snoozing a project", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
+    const commandSpy = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    stack.defer(() => {
+      __setClientSettingsForTests(previousSettings);
+      useUiStateStore.getState().setSidebarProjectScopeKeys(previousScopeKeys);
+      window.localStorage.removeItem("t3code:sidebar:all-collapsed-projects");
+      vi.mocked(useServerConfigs).mockReset();
+      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
+      vi.mocked(useOrchestrationCommand).mockReset();
+    });
+    window.localStorage.removeItem("t3code:sidebar:all-collapsed-projects");
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarProjectStripEnabled: true,
+      sidebarGroupByProjectInAll: true,
+    });
+    useUiStateStore.getState().setSidebarProjectScopeKeys([]);
+
+    const alpha = { ...project("alpha"), pinnedAt: "2026-12-17T00:00:00.000Z" };
+    const beta = project("beta");
+    const alphaThreads = Array.from({ length: 5 }, (_, index) => ({
+      ...threadShell(alpha.id, 20 + index),
+      title: `Alpha ${index + 1}`,
+    }));
+    const betaThreads = Array.from({ length: 2 }, (_, index) => ({
+      ...threadShell(beta.id, 30 + index),
+      title: `Beta ${index + 1}`,
+    }));
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          alpha.environmentId,
+          { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
+    vi.mocked(useOrchestrationCommand).mockReturnValue(commandSpy);
+    vi.mocked(useProjects).mockReturnValue([alpha, beta]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([...alphaThreads, ...betaThreads]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+
+    await using screen = await render(
+      <SharedTooltipProvider>
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      </SharedTooltipProvider>,
+    );
+
+    const groups = screen.container.querySelectorAll('[data-testid="sidebar-all-project-group"]');
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.getAttribute("data-project-key")).toBe(
+      `${alpha.environmentId}:${alpha.workspaceRoot}`,
+    );
+    expect(groups[1]?.getAttribute("data-project-key")).toBe(
+      `${beta.environmentId}:${beta.workspaceRoot}`,
+    );
+    // Busy project (> 3 threads) gets internal scrolling; small project renders naturally.
+    expect(
+      groups[0]
+        ?.querySelector('[data-testid="sidebar-all-project-list"]')
+        ?.getAttribute("data-scrollable"),
+    ).toBe("true");
+    expect(
+      groups[1]
+        ?.querySelector('[data-testid="sidebar-all-project-list"]')
+        ?.getAttribute("data-scrollable"),
+    ).toBe("false");
+
+    // Collapsing a project group hides its threads and updates aria-expanded.
+    const alphaHeader = groups[0]!.querySelector<HTMLButtonElement>(
+      '[data-testid="sidebar-all-project-header"]',
+    )!;
+    await userEvent.click(alphaHeader);
+    await expect.element(alphaHeader).toHaveAttribute("aria-expanded", "false");
+    expect(groups[0]?.querySelector('[data-testid="sidebar-all-project-list"]')).toBeNull();
+    await userEvent.click(alphaHeader);
+    await expect.element(alphaHeader).toHaveAttribute("aria-expanded", "true");
+
+    // Settle project button dispatches settle for every open thread in that project.
+    const betaSettleBtn = groups[1]!.querySelector<HTMLButtonElement>(
+      '[data-testid="sidebar-all-project-settle"]',
+    )!;
+    await userEvent.click(betaSettleBtn);
+    await vi.waitFor(() => {
+      expect(commandSpy).toHaveBeenCalledTimes(2);
+    });
+
+    // Snooze project button opens presets menu and dispatches snooze for all snoozeable threads.
+    commandSpy.mockClear();
+    const betaSnoozeBtn = groups[1]!.querySelector<HTMLButtonElement>(
+      '[data-testid="sidebar-all-project-snooze"]',
+    )!;
+    await userEvent.click(betaSnoozeBtn);
+    const firstSnoozeItem = page.getByRole("menuitem").first();
+    await expect.element(firstSnoozeItem).toBeVisible();
+    await userEvent.click(firstSnoozeItem);
+    await vi.waitFor(() => {
+      expect(commandSpy).toHaveBeenCalledTimes(2);
+    });
+
+    // Scoping to a single project flattens back to a normal list without project group headers.
+    const alphaTile = screen
+      .getByTestId("sidebar-project-grid")
+      .getByRole("button", { name: "alpha", exact: true });
+    await userEvent.click(alphaTile);
+    expect(
+      screen.container.querySelectorAll('[data-testid="sidebar-all-project-group"]'),
+    ).toHaveLength(0);
+    await expect.element(screen.getByTestId("sidebar-project-strip-filter-settle")).toBeVisible();
+    await expect.element(screen.getByTestId("sidebar-project-strip-filter-snooze")).toBeVisible();
   });
 });

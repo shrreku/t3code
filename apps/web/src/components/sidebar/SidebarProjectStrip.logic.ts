@@ -66,7 +66,7 @@ function isOpenTopLevelThread(thread: EnvironmentThreadShell, snoozeNow: string)
   return true;
 }
 
-function resolveStripDotSummary(
+export function resolveStripDotSummary(
   openThreads: readonly EnvironmentThreadShell[],
   localLastVisitedAtById: Readonly<Record<string, string>>,
 ): { readonly dot: ProjectFolderDot | null; readonly dotCount: number } {
@@ -290,4 +290,119 @@ export function resolveProjectTileTargetThread(input: {
 
   const byRecency = candidates.toSorted((a, b) => compareIsoDesc(a.activityAt, b.activityAt));
   return byRecency[0]?.ref ?? null;
+}
+
+export interface ProjectTriageThreads {
+  readonly openThreads: readonly EnvironmentThreadShell[];
+  readonly snoozedThreads: readonly EnvironmentThreadShell[];
+}
+
+/** Collects visible non-settled threads belonging to a project, split into open vs snoozed. */
+export function collectProjectTriageThreads(input: {
+  readonly group: SidebarProjectSnapshot;
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly snoozeNow: string;
+}): ProjectTriageThreads {
+  const { group, threads, delegatedUnderParent, snoozeNow } = input;
+  const projectRefKeys = new Set(
+    group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
+  );
+  const visibleThreads = filterVisibleThreadListThreads(threads, { delegatedUnderParent });
+  const openThreads: EnvironmentThreadShell[] = [];
+  const snoozedThreads: EnvironmentThreadShell[] = [];
+  for (const thread of visibleThreads) {
+    if (thread.settledOverride === "settled") continue;
+    if (!projectRefKeys.has(`${thread.environmentId}:${thread.projectId}`)) continue;
+    if (effectiveSnoozed(thread, { now: snoozeNow })) {
+      snoozedThreads.push(thread);
+    } else {
+      openThreads.push(thread);
+    }
+  }
+  return { openThreads, snoozedThreads };
+}
+
+export interface AllViewProjectGroup {
+  readonly group: SidebarProjectSnapshot;
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly dot: ProjectFolderDot | null;
+  readonly dotCount: number;
+  readonly latestActivityAt: string;
+}
+
+/**
+ * Groups active threads by project for the sidebar's "All" view.
+ * Mirrors the mini-grid ordering: pinned projects stay in stable order first, then unpinned
+ * projects sort by urgency (attention -> failed -> done -> working) and recency.
+ */
+export function buildAllViewProjectGroups(input: {
+  readonly scopeGroups: readonly SidebarProjectSnapshot[];
+  readonly archivedGroups?: readonly SidebarProjectSnapshot[] | undefined;
+  readonly activeThreads: readonly EnvironmentThreadShell[];
+  readonly localLastVisitedAtById?: Readonly<Record<string, string>> | undefined;
+}): readonly AllViewProjectGroup[] {
+  const { scopeGroups, archivedGroups = [], activeThreads, localLastVisitedAtById = {} } = input;
+  if (activeThreads.length === 0) return [];
+
+  const allGroups = [...scopeGroups, ...archivedGroups];
+  if (allGroups.length === 0) return [];
+
+  const groupIndexByProject = new Map<string, number>();
+  allGroups.forEach((group, index) => {
+    for (const ref of group.memberProjectRefs) {
+      groupIndexByProject.set(`${ref.environmentId}:${ref.projectId}`, index);
+    }
+  });
+
+  const threadsByGroupIndex = allGroups.map((): EnvironmentThreadShell[] => []);
+  for (const thread of activeThreads) {
+    const index = groupIndexByProject.get(`${thread.environmentId}:${thread.projectId}`);
+    if (index !== undefined) {
+      threadsByGroupIndex[index]!.push(thread);
+    }
+  }
+
+  const pinnedEntries: AllViewProjectGroup[] = [];
+  const unpinnedEntries: Array<{ readonly entry: AllViewProjectGroup; readonly index: number }> =
+    [];
+  const archivedEntries: AllViewProjectGroup[] = [];
+
+  allGroups.forEach((group, index) => {
+    const groupThreads = threadsByGroupIndex[index]!;
+    if (groupThreads.length === 0) return;
+    const { dot, dotCount } = resolveStripDotSummary(groupThreads, localLastVisitedAtById);
+    let latestActivityAt = group.updatedAt;
+    for (const thread of groupThreads) {
+      const candidate = threadActivityTimestamp(thread);
+      if (compareIsoDesc(candidate, latestActivityAt) < 0) {
+        latestActivityAt = candidate;
+      }
+    }
+    const entry: AllViewProjectGroup = {
+      group,
+      threads: groupThreads,
+      dot,
+      dotCount,
+      latestActivityAt,
+    };
+    if (group.archived) {
+      archivedEntries.push(entry);
+    } else if (group.pinned) {
+      pinnedEntries.push(entry);
+    } else {
+      unpinnedEntries.push({ entry, index });
+    }
+  });
+
+  unpinnedEntries.sort((a, b) => {
+    const aPriority = a.entry.dot ? DOT_PRIORITY[a.entry.dot] : 0;
+    const bPriority = b.entry.dot ? DOT_PRIORITY[b.entry.dot] : 0;
+    if (aPriority !== bPriority) return bPriority - aPriority;
+    const recency = compareIsoDesc(a.entry.latestActivityAt, b.entry.latestActivityAt);
+    if (recency !== 0) return recency;
+    return a.index - b.index;
+  });
+
+  return [...pinnedEntries, ...unpinnedEntries.map((item) => item.entry), ...archivedEntries];
 }
