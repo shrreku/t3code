@@ -7426,6 +7426,8 @@
   "4155b76a259950e4": ["정리(", ["count"], ")"],
   "09c559484f1464e3": ["다시 알림(", ["count"], ")"],
   "bc5ec5a92e253965": "사용자 지정…",
+  "725c25f1aca21fc6": ["Settle project (", ["count"], ")"],
+  "3e700f1f3bfe9af6": ["Wake project (", ["count"], ")"],
   "0dd9c50df357f591": ["읽지 않음으로 표시(", ["count"], ")"],
   "fc5b2a4b55f5fcc0": ["삭제(", ["count"], ")"],
   "0deb66c028bd202e": [
@@ -7438,6 +7440,7 @@
     ]
   ],
   "a775ec2c21165f4b": "스레드에 다시 알림을 설정하지 못했습니다",
+  "4409e62dbf82c92b": ["Snooze project (", ["count"], ")"],
   "f6781685f0d26730": "그룹에 추가…",
   "78b96e6088c4cb45": "그룹에서 제거",
   "67b15904fced4288": [
@@ -16712,6 +16715,8 @@
   "7103085399b9a64a": "Hide project strip",
   "c215dfba780222fb": "Show project strip",
   "5720df8e53477bf1": "Project strip",
+  "7c7389d6ddfbd331": "Ungroup All view by project",
+  "78f941c3d9171d07": "Group All view by project",
   "d6e629d18352d306": "Auto-generate SVG icons for projects without icons",
   "aa8378dd1d0c6397": "SVG icon",
   "c452a2f470784dd7": ["Generated ", ["count"], " project SVG icons"],
@@ -18333,6 +18338,7 @@
   "2d56fec612cd7754": "프로젝트 순서 기본값으로 재설정",
   "a5169b903d6a9126": "작업 중 섹션 기본값으로 재설정",
   "3d4abd6551ca63e1": "Reset project strip to default",
+  "caecf26fbf6e4d3e": "Reset All view project grouping to default",
   "3ab816eed991790d": "확인 요청",
   "4eb6ec087020ac5a": "고정 해제 확인 기본값으로 재설정",
   "9bbc5272ef9e9c14": "스레드 고정 해제 확인",
@@ -18468,6 +18474,7 @@
   "609da998ca13521e": "사이드바 프로젝트 선택기와 명령 팔레트에 표시되는 프로젝트 순서입니다.",
   "b4c541137a76b351": "작업 중이거나 모니터링 중인 스레드를 작업 중 섹션으로 접어 둡니다. 응답이 필요해지면 인박스 맨 위로 다시 올라옵니다. 실험 기능의 단순 사이드바에는 작업 중 섹션이 없습니다.",
   "4ea3c14b6d4d3a17": "Show a compact horizontal bar of pinned and active projects below Search for one-click filtering.",
+  "dcfec1604352b137": "Group active threads by project with internally scrollable sections when viewing all projects in the sidebar.",
   "e815f49e5abedcfd": "고정 섹션에서 스레드 고정을 해제하기 전에 확인을 요청합니다.",
   "41210f99adeeba78": "인라인 보관 버튼을 한 번 더 클릭해야 스레드가 보관됩니다.",
   "84f3d2cefc8d2a74": "스레드와 채팅 기록을 삭제하기 전에 확인을 요청합니다.",
@@ -20365,6 +20372,7 @@
   "97159b8f9c3349a4": "사용량 할당량 속도 제한 초기화 복구 계속",
   "cac7d70a0cd22347": "숨기기 접기 실행 중 모니터링 스레드 인박스 사이드바 선반 작업 중",
   "1a5730b714215d49": "pinned active projects horizontal bar icons filter switcher sidebar",
+  "9dfeac5d0331567b": "group all projects scrollable sections sidebar threads",
   "743dda5e37bdd614": "베타 폴더 프로젝트 트리 클래식 사이드바",
   "43eeee8c6cc810b8": "베타 단순 사이드바 폴더 행 여러 줄 브랜치 풀 리퀘스트 세부 정보",
   "87826b0c9c56666e": "숨기기 도구 호출 명령 편집 검색 작업 로그 활동 조용한 채팅 젠 최종 답변만",
@@ -20692,6 +20700,22 @@
     ]
   ],
   "5d951bbad16901a1": "고정됨",
+  "bbbfbcf8db6b7306": ["Snooze ", ["project"]],
+  "f930262b447af4a0": ["Settle ", ["project"]],
+  "12931284c1939ba9": [
+    "Snooze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "12d3d494414fcc05": [
+    "Settle ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -22702,11 +22726,21 @@
     " 소유자 설정을 따릅니다."
   ],
   "a21254b9f28477f8": [["repository"], "에 대한 ", ["label"], " 계정"],
-  "ee6b90e6f14ca6b5": ["기본값(", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "기본값(",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "기본값",
   "9074ac3bf0bf490a": [
     "이 로그인이 더 이상 로그인되어 있지 않아 ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     "은(는) 기본 계정을 사용합니다."
   ],
   "4e1b110c75783939": "재정의 해제",

@@ -8681,6 +8681,8 @@
   "4155b76a259950e4": ["Dokończ (", ["count"], ")"],
   "09c559484f1464e3": ["Uśpij (", ["count"], ")"],
   "bc5ec5a92e253965": "Niestandardowe…",
+  "725c25f1aca21fc6": ["Settle project (", ["count"], ")"],
+  "3e700f1f3bfe9af6": ["Wake project (", ["count"], ")"],
   "0dd9c50df357f591": ["Oznacz jako nieprzeczytane (", ["count"], ")"],
   "fc5b2a4b55f5fcc0": ["Usuń (", ["count"], ")"],
   "0deb66c028bd202e": [
@@ -8696,6 +8698,7 @@
     ]
   ],
   "a775ec2c21165f4b": "Nie udało się uśpić wątków",
+  "4409e62dbf82c92b": ["Snooze project (", ["count"], ")"],
   "f6781685f0d26730": "Dodaj do grupy…",
   "78b96e6088c4cb45": "Usuń z grupy",
   "67b15904fced4288": [
@@ -19118,6 +19121,8 @@
   "7103085399b9a64a": "Hide project strip",
   "c215dfba780222fb": "Show project strip",
   "5720df8e53477bf1": "Project strip",
+  "7c7389d6ddfbd331": "Ungroup All view by project",
+  "78f941c3d9171d07": "Group All view by project",
   "d6e629d18352d306": "Auto-generate SVG icons for projects without icons",
   "aa8378dd1d0c6397": "SVG icon",
   "c452a2f470784dd7": ["Generated ", ["count"], " project SVG icons"],
@@ -20822,6 +20827,7 @@
   "2d56fec612cd7754": "Zresetuj kolejność projektów do domyślnej",
   "a5169b903d6a9126": "Zresetuj sekcję roboczą do domyślnej",
   "3d4abd6551ca63e1": "Reset project strip to default",
+  "caecf26fbf6e4d3e": "Reset All view project grouping to default",
   "3ab816eed991790d": "Potwierdzenia",
   "4eb6ec087020ac5a": "Zresetuj potwierdzenie odpięcia do domyślnego",
   "9bbc5272ef9e9c14": "Potwierdzaj odpinanie wątków",
@@ -20957,6 +20963,7 @@
   "609da998ca13521e": "Kolejność projektów w selektorze projektów na pasku bocznym i palecie poleceń.",
   "b4c541137a76b351": "Zwiń wątki robocze i monitorowane do sekcji roboczej. Wracają na górę skrzynki odbiorczej, gdy potrzebują Cię. Nudny pasek boczny w Laboratorium nie ma sekcji roboczej.",
   "4ea3c14b6d4d3a17": "Show a compact horizontal bar of pinned and active projects below Search for one-click filtering.",
+  "dcfec1604352b137": "Group active threads by project with internally scrollable sections when viewing all projects in the sidebar.",
   "e815f49e5abedcfd": "Pytaj przed odpięciem wątku z sekcji przypiętych.",
   "41210f99adeeba78": "Wymagaj drugiego kliknięcia akcji archiwizacji w wierszu, zanim wątek zostanie zarchiwizowany.",
   "84f3d2cefc8d2a74": "Pytaj przed usunięciem wątku i jego historii czatu.",
@@ -22956,6 +22963,7 @@
   "97159b8f9c3349a4": "użycie limit limit zapytań reset odzyskaj kontynuuj",
   "cac7d70a0cd22347": "ukryj zwiń uruchomione monitorowane wątki skrzynka panel boczny półka",
   "1a5730b714215d49": "pinned active projects horizontal bar icons filter switcher sidebar",
+  "9dfeac5d0331567b": "group all projects scrollable sections sidebar threads",
   "743dda5e37bdd614": "beta foldery drzewo projektu klasyczny panel boczny",
   "43eeee8c6cc810b8": "beta nudny panel boczny foldery wiersze wielolinijkowe gałąź pull request szczegóły",
   "87826b0c9c56666e": "ukryj wywołania narzędzi komendy edycje wyszukiwania dziennik pracy aktywność cichy czat zen tylko ostateczne odpowiedzi",
@@ -23376,6 +23384,22 @@
     ]
   ],
   "5d951bbad16901a1": "Przypięty",
+  "bbbfbcf8db6b7306": ["Snooze ", ["project"]],
+  "f930262b447af4a0": ["Settle ", ["project"]],
+  "12931284c1939ba9": [
+    "Snooze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "12d3d494414fcc05": [
+    "Settle ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -25622,11 +25646,21 @@
     " w ustawieniach Kontroli wersji."
   ],
   "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Domyślne (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Domyślne",
   "9074ac3bf0bf490a": [
     "Ten login nie jest już zalogowany, więc ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " używa konta domyślnego."
   ],
   "4e1b110c75783939": "Usuń nadpisanie",

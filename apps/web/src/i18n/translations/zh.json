@@ -7252,6 +7252,8 @@
   "4155b76a259950e4": ["搞定（", ["count"], "）"],
   "09c559484f1464e3": ["稍后处理（", ["count"], "）"],
   "bc5ec5a92e253965": "自定义…",
+  "725c25f1aca21fc6": ["Settle project (", ["count"], ")"],
+  "3e700f1f3bfe9af6": ["Wake project (", ["count"], ")"],
   "0dd9c50df357f591": ["标为未读（", ["count"], "）"],
   "fc5b2a4b55f5fcc0": ["删除（", ["count"], "）"],
   "0deb66c028bd202e": [
@@ -7264,6 +7266,7 @@
     ]
   ],
   "a775ec2c21165f4b": "无法将会话设为稍后处理",
+  "4409e62dbf82c92b": ["Snooze project (", ["count"], ")"],
   "f6781685f0d26730": "添加到分组…",
   "78b96e6088c4cb45": "从分组中移除",
   "67b15904fced4288": [
@@ -16417,6 +16420,8 @@
   "7103085399b9a64a": "Hide project strip",
   "c215dfba780222fb": "Show project strip",
   "5720df8e53477bf1": "Project strip",
+  "7c7389d6ddfbd331": "Ungroup All view by project",
+  "78f941c3d9171d07": "Group All view by project",
   "d6e629d18352d306": "Auto-generate SVG icons for projects without icons",
   "aa8378dd1d0c6397": "SVG icon",
   "c452a2f470784dd7": ["Generated ", ["count"], " project SVG icons"],
@@ -18022,6 +18027,7 @@
   "2d56fec612cd7754": "重置项目排序为默认值",
   "a5169b903d6a9126": "重置“工作中”分组为默认值",
   "3d4abd6551ca63e1": "Reset project strip to default",
+  "caecf26fbf6e4d3e": "Reset All view project grouping to default",
   "3ab816eed991790d": "确认操作",
   "4eb6ec087020ac5a": "重置取消置顶确认为默认值",
   "9bbc5272ef9e9c14": "确认取消置顶会话",
@@ -18153,6 +18159,7 @@
   "609da998ca13521e": "侧边栏项目选择器和命令面板中的项目排序。",
   "b4c541137a76b351": "将正在执行和监控的会话折叠到“工作中”分组。需要你处理时，它们会回到收件箱顶部。实验功能中的简洁侧边栏不显示此分组。",
   "4ea3c14b6d4d3a17": "Show a compact horizontal bar of pinned and active projects below Search for one-click filtering.",
+  "dcfec1604352b137": "Group active threads by project with internally scrollable sections when viewing all projects in the sidebar.",
   "e815f49e5abedcfd": "取消置顶会话前询问。",
   "41210f99adeeba78": "点击会话行内的归档按钮后，需再次点击才会归档。",
   "84f3d2cefc8d2a74": "删除会话及其聊天记录前询问。",
@@ -20021,6 +20028,7 @@
   "97159b8f9c3349a4": "用量 配额 速率限制 重置 恢复 继续",
   "cac7d70a0cd22347": "隐藏 折叠 收起 工作中 运行中 监控中 会话 收件箱 侧边栏 分组",
   "1a5730b714215d49": "pinned active projects horizontal bar icons filter switcher sidebar",
+  "9dfeac5d0331567b": "group all projects scrollable sections sidebar threads",
   "743dda5e37bdd614": "测试版 文件夹 项目 树 经典 侧边栏",
   "43eeee8c6cc810b8": "测试版 简洁侧边栏 文件夹 行 多行 分支 PR 详情",
   "87826b0c9c56666e": "隐藏 工具调用 命令 编辑 搜索 工作日志 活动 安静 聊天 专注 仅最终回答",
@@ -20334,6 +20342,22 @@
     ]
   ],
   "5d951bbad16901a1": "已置顶",
+  "bbbfbcf8db6b7306": ["Snooze ", ["project"]],
+  "f930262b447af4a0": ["Settle ", ["project"]],
+  "12931284c1939ba9": [
+    "Snooze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "12d3d494414fcc05": [
+    "Settle ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -22323,9 +22347,23 @@
     " 所有者的设置。"
   ],
   "a21254b9f28477f8": [["repository"], " 使用的 ", ["label"], " 账户"],
-  "ee6b90e6f14ca6b5": ["默认（", { "t": "RedactedLogin", "i": 1 }, "）"],
+  "ee6b90e6f14ca6b5": [
+    "默认（",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    "）"
+  ],
   "affaa9baf4210546": "默认",
-  "9074ac3bf0bf490a": ["此登录账户已不再登录，因此 ", { "i": 1, "v": "v" }, " 使用默认账户。"],
+  "9074ac3bf0bf490a": [
+    "此登录账户已不再登录，因此 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 使用默认账户。"
+  ],
   "4e1b110c75783939": "清除覆盖",
   "8c55d525001ecbb6": "仓库所有者",
   "4e15e440ba9dc3f5": "仓库",

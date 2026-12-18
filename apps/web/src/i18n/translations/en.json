@@ -7772,6 +7772,8 @@
   "4155b76a259950e4": ["Settle (", ["count"], ")"],
   "09c559484f1464e3": ["Snooze (", ["count"], ")"],
   "bc5ec5a92e253965": "Custom…",
+  "725c25f1aca21fc6": ["Settle project (", ["count"], ")"],
+  "3e700f1f3bfe9af6": ["Wake project (", ["count"], ")"],
   "0dd9c50df357f591": ["Mark unread (", ["count"], ")"],
   "fc5b2a4b55f5fcc0": ["Delete (", ["count"], ")"],
   "0deb66c028bd202e": [
@@ -7785,6 +7787,7 @@
     ]
   ],
   "a775ec2c21165f4b": "Failed to snooze threads",
+  "4409e62dbf82c92b": ["Snooze project (", ["count"], ")"],
   "f6781685f0d26730": "Add to group…",
   "78b96e6088c4cb45": "Remove from group",
   "67b15904fced4288": [
@@ -17459,6 +17462,8 @@
   "7103085399b9a64a": "Hide project strip",
   "c215dfba780222fb": "Show project strip",
   "5720df8e53477bf1": "Project strip",
+  "7c7389d6ddfbd331": "Ungroup All view by project",
+  "78f941c3d9171d07": "Group All view by project",
   "d6e629d18352d306": "Auto-generate SVG icons for projects without icons",
   "aa8378dd1d0c6397": "SVG icon",
   "c452a2f470784dd7": ["Generated ", ["count"], " project SVG icons"],
@@ -19119,6 +19124,7 @@
   "2d56fec612cd7754": "Reset project order to default",
   "a5169b903d6a9126": "Reset working section to default",
   "3d4abd6551ca63e1": "Reset project strip to default",
+  "caecf26fbf6e4d3e": "Reset All view project grouping to default",
   "3ab816eed991790d": "Confirmations",
   "4eb6ec087020ac5a": "Reset unpin confirmation to default",
   "9bbc5272ef9e9c14": "Confirm thread unpinning",
@@ -19254,6 +19260,7 @@
   "609da998ca13521e": "Order of projects in the sidebar project picker and command palette.",
   "b4c541137a76b351": "Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you. The boring sidebar in Labs has no Working section.",
   "4ea3c14b6d4d3a17": "Show a compact horizontal bar of pinned and active projects below Search for one-click filtering.",
+  "dcfec1604352b137": "Group active threads by project with internally scrollable sections when viewing all projects in the sidebar.",
   "e815f49e5abedcfd": "Ask before unpinning a thread from the pinned section.",
   "41210f99adeeba78": "Require a second click on the inline archive action before a thread is archived.",
   "84f3d2cefc8d2a74": "Ask before deleting a thread and its chat history.",
@@ -21154,6 +21161,7 @@
   "97159b8f9c3349a4": "usage quota rate limit reset recover continue",
   "cac7d70a0cd22347": "hide fold running monitoring threads inbox sidebar shelf",
   "1a5730b714215d49": "pinned active projects horizontal bar icons filter switcher sidebar",
+  "9dfeac5d0331567b": "group all projects scrollable sections sidebar threads",
   "743dda5e37bdd614": "beta folders project tree classic sidebar",
   "43eeee8c6cc810b8": "beta boring sidebar folder rows multiline branch pull request details",
   "87826b0c9c56666e": "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
@@ -21499,6 +21507,22 @@
     ]
   ],
   "5d951bbad16901a1": "Pinned",
+  "bbbfbcf8db6b7306": ["Snooze ", ["project"]],
+  "f930262b447af4a0": ["Settle ", ["project"]],
+  "12931284c1939ba9": [
+    "Snooze ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "12d3d494414fcc05": [
+    "Settle ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "c44f94c59e5d5430": [
     [
       "count",
@@ -23623,11 +23647,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",

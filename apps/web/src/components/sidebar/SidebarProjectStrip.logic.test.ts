@@ -5,7 +5,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import {
+  buildAllViewProjectGroups,
   buildSidebarProjectStrip,
+  collectProjectTriageThreads,
   resolveProjectTileTargetThread,
 } from "./SidebarProjectStrip.logic";
 
@@ -395,5 +397,83 @@ describe("resolveProjectTileTargetThread", () => {
         activeThreadRef: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe("collectProjectTriageThreads", () => {
+  it("splits visible non-settled project threads into open and snoozed while ignoring other projects", () => {
+    const alpha = makeProjectSnapshot("alpha");
+    const openA = makeThreadShell("alpha", "t-open");
+    const snoozedA = makeThreadShell("alpha", "t-snoozed", {
+      snoozedAt: "2026-12-17T11:00:00.000Z",
+      snoozedUntil: "2026-12-18T12:00:00.000Z",
+    });
+    const settledA = makeThreadShell("alpha", "t-settled", { settledOverride: "settled" });
+    const archivedA = makeThreadShell("alpha", "t-archived", {
+      archivedAt: "2026-12-17T11:30:00.000Z",
+    });
+    const openB = makeThreadShell("beta", "t-beta");
+
+    const result = collectProjectTriageThreads({
+      group: alpha,
+      threads: [openA, snoozedA, settledA, archivedA, openB],
+      delegatedUnderParent: new Set(),
+      snoozeNow: NOW,
+    });
+
+    expect(result.openThreads.map((t) => t.id)).toEqual([openA.id]);
+    expect(result.snoozedThreads.map((t) => t.id)).toEqual([snoozedA.id]);
+  });
+});
+
+describe("buildAllViewProjectGroups", () => {
+  it("groups active threads by project, omits empty projects, and mirrors mini-grid ordering", () => {
+    const pinnedA = makeProjectSnapshot("pinned-a", { pinned: true });
+    const pinnedEmpty = makeProjectSnapshot("pinned-empty", { pinned: true });
+    const workingB = makeProjectSnapshot("working-b");
+    const doneC = makeProjectSnapshot("done-c");
+    const idleD = makeProjectSnapshot("idle-d");
+
+    const tPinned = makeThreadShell("pinned-a", "t-pinned", {
+      updatedAt: "2026-12-17T10:00:00.000Z",
+    });
+    const tWorking = makeThreadShell("working-b", "t-working", {
+      updatedAt: "2026-12-17T11:55:00.000Z",
+      runtime: { status: "running", updatedAt: NOW } as EnvironmentThreadShell["runtime"],
+    });
+    const tDone1 = makeThreadShell("done-c", "t-done-1", {
+      updatedAt: "2026-12-17T11:30:00.000Z",
+      lastVisitedAt: "2026-12-17T09:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:30:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    });
+    const tDone2 = makeThreadShell("done-c", "t-done-2", {
+      updatedAt: "2026-12-17T11:40:00.000Z",
+      lastVisitedAt: "2026-12-17T09:00:00.000Z",
+      latestRun: {
+        status: "completed",
+        completedAt: "2026-12-17T11:40:00.000Z",
+      } as EnvironmentThreadShell["latestRun"],
+    });
+    const tIdle = makeThreadShell("idle-d", "t-idle", {
+      updatedAt: "2026-12-17T11:20:00.000Z",
+    });
+
+    const groups = buildAllViewProjectGroups({
+      scopeGroups: [pinnedA, pinnedEmpty, idleD, workingB, doneC],
+      activeThreads: [tWorking, tDone2, tDone1, tIdle, tPinned],
+    });
+
+    expect(groups.map((entry) => entry.group.displayName)).toEqual([
+      "pinned-a",
+      "done-c",
+      "working-b",
+      "idle-d",
+    ]);
+    expect(groups[1]?.dot).toBe("unread");
+    expect(groups[1]?.dotCount).toBe(2);
+    expect(groups[1]?.threads.map((t) => t.id)).toEqual([tDone2.id, tDone1.id]);
   });
 });

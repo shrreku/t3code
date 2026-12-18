@@ -567,6 +567,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("pinned active projects horizontal bar icons filter switcher sidebar")],
   },
   {
+    id: "all-view-project-groups",
+    title: msg("Group All view by project"),
+    to: "/settings/general",
+    searchTerms: [msg("group all projects scrollable sections sidebar threads")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

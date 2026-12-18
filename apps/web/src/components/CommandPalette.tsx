@@ -551,6 +551,7 @@ function OpenCommandPaletteDialog(props: {
     settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
   );
   const projectStripEnabled = useClientSettings((settings) => settings.sidebarProjectStripEnabled);
+  const groupByProjectInAll = useClientSettings((settings) => settings.sidebarGroupByProjectInAll);
   const generatedSvgIconCount = useProjectSvgIconStore(
     (state) => Object.keys(state.iconsByKey).length,
   );
@@ -2052,6 +2053,20 @@ function OpenCommandPaletteDialog(props: {
     ],
     icon: <FolderIcon className={ITEM_ICON_CLASS} />,
     run: () => updateClientSettings({ sidebarProjectStripEnabled: !projectStripEnabled }),
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-all-view-project-groups",
+    title: groupByProjectInAll ? gt`Ungroup All view by project` : gt`Group All view by project`,
+    searchTerms: [
+      "group all view by project",
+      "project sections",
+      "scrollable project groups",
+      gt`Group All view by project`,
+    ],
+    icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ sidebarGroupByProjectInAll: !groupByProjectInAll }),
   });
 
   if (projectGroups.length > 0) {
