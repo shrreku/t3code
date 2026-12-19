@@ -11,6 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
   useReducer,
   useRef,
   useState,
@@ -80,6 +81,7 @@ export interface SidebarProjectScopeMenuProps {
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
   readonly onOpenAddProject: () => void;
+  readonly triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -101,6 +103,7 @@ export function SidebarProjectScopeMenu({
   onToggleProjectScopeKey,
   onOpenProjectSettings,
   onOpenAddProject,
+  triggerRef,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
   const selected = environments.filter(
@@ -271,6 +274,7 @@ export function SidebarProjectScopeMenu({
       <ComboboxTrigger
         render={
           <SidebarHeaderIconButton
+            ref={triggerRef}
             label={
               filtered
                 ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
